@@ -1,0 +1,54 @@
+using System.Text.Json;
+
+namespace ParallelChatServer.Protocol;
+
+public static class JsonPayloadReader
+{
+    public static bool TryGetAction(JsonElement payload, out string action)
+    {
+        action = string.Empty;
+
+        if (!TryGetRequiredString(payload, "action", out var value))
+            return false;
+
+        action = value;
+        return true;
+    }
+
+    public static bool TryGetRequiredString(JsonElement payload, string name, out string value)
+    {
+        value = string.Empty;
+
+        if (!payload.TryGetProperty(name, out var element))
+            return false;
+
+        if (element.ValueKind != JsonValueKind.String)
+            return false;
+
+        var text = element.GetString();
+        if (text is null)
+            return false;
+
+        value = text;
+        return true;
+    }
+
+    public static bool TryGetRequiredStrings(
+        JsonElement payload,
+        string firstName,
+        string secondName,
+        out string first,
+        out string second)
+    {
+        first = string.Empty;
+        second = string.Empty;
+
+        if (!TryGetRequiredString(payload, firstName, out first))
+            return false;
+
+        if (!TryGetRequiredString(payload, secondName, out second))
+            return false;
+
+        return true;
+    }
+}

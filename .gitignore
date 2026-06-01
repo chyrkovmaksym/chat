@@ -1,0 +1,58 @@
+## Build results
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+## Visual Studio / Rider / VS Code
+.vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.user
+*.userosscache
+*.suo
+*.sln.docstates
+
+## NuGet
+*.nupkg
+*.snupkg
+**/packages/*
+!**/packages/build/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+## ASP.NET Core
+**/appsettings.*.local.json
+**/secrets.json
+
+## User-specific files
+*.rsuser
+*.DotSettings.user
+
+## OS files
+.DS_Store
+Thumbs.db
+
+## Test results
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.trx
+*.coverage
+*.coveragexml
+
+## Publish output
+publish/
+*.Publish.xml
+
+## Misc
+*.log
+*.cache
+*.dll
+*.exe
+*.pdb
+!**/wwwroot/**/*.dll

@@ -17,7 +17,15 @@ public interface IChatService
         string message,
         CancellationToken cancellationToken);
 
-    void JoinGroup(string username, string groupName);
+    Task JoinGroupAsync(
+        string username,
+        string groupName,
+        CancellationToken cancellationToken);
+
+    Task LeaveGroupAsync(
+        string username,
+        string groupName,
+        CancellationToken cancellationToken);
 
     Task SendGroupMessageAsync(
         string sender,
@@ -25,5 +33,14 @@ public interface IChatService
         string message,
         CancellationToken cancellationToken);
 
-    void DisconnectUser(string username, ClientConnection connection);
+    Task DisconnectUserAsync(
+        string username,
+        ClientConnection connection,
+        CancellationToken cancellationToken);
+
+    IReadOnlyList<string> GetOnlineUsernames();
+
+    IReadOnlyList<string> GetGroupsForUser(string username);
+
+    IReadOnlyList<string> GetGroupMembers(string groupName);
 }

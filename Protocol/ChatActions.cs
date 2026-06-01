@@ -6,4 +6,8 @@ public static class ChatActions
     public const string PrivateMessage = "private_message";
     public const string JoinGroup = "join_group";
     public const string GroupMessage = "group_message";
+    public const string LeaveGroup = "leave_group";
+    public const string ListUsers = "list_users";
+    public const string ListGroups = "list_groups";
+    public const string Ping = "ping";
 }

@@ -2,7 +2,7 @@ using ParallelChatServer.DependencyInjection;
 using ParallelChatServer.WebSockets;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddChatServer();
+builder.Services.AddChatServer(builder.Configuration);
 
 var app = builder.Build();
 app.UseWebSockets();

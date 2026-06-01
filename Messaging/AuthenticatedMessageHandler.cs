@@ -11,7 +11,10 @@ public abstract class AuthenticatedMessageHandler : IMessageHandler
         if (context.Session.Username is { } username)
             return username;
 
-        await context.Connection.SendErrorAsync("Not registered", context.CancellationToken);
+        await context.Connection.SendErrorAsync(
+            "Not registered",
+            context.CancellationToken,
+            context.RequestId);
         return null;
     }
 }

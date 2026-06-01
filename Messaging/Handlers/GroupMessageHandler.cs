@@ -20,10 +20,18 @@ public sealed class GroupMessageHandler(IChatService chatService) : Authenticate
                 out var groupName,
                 out var message))
         {
-            await context.Connection.SendErrorAsync("Missing group or message", context.CancellationToken);
+            await context.Connection.SendErrorAsync(
+                "Missing group or message",
+                context.CancellationToken,
+                context.RequestId);
             return;
         }
 
         await chatService.SendGroupMessageAsync(sender, groupName, message, context.CancellationToken);
+
+        await context.Connection.SendAckAsync(
+            context.RequestId,
+            new { group = groupName },
+            context.CancellationToken);
     }
 }

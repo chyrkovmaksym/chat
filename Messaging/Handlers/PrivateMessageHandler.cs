@@ -20,10 +20,18 @@ public sealed class PrivateMessageHandler(IChatService chatService) : Authentica
                 out var target,
                 out var message))
         {
-            await context.Connection.SendErrorAsync("Missing target or message", context.CancellationToken);
+            await context.Connection.SendErrorAsync(
+                "Missing target or message",
+                context.CancellationToken,
+                context.RequestId);
             return;
         }
 
         await chatService.SendPrivateMessageAsync(sender, target, message, context.CancellationToken);
+
+        await context.Connection.SendAckAsync(
+            context.RequestId,
+            new { target },
+            context.CancellationToken);
     }
 }

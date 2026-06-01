@@ -1,15 +1,19 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using Microsoft.Extensions.Options;
+using ParallelChatServer.Configuration;
 using ParallelChatServer.Infrastructure;
+using ParallelChatServer.Protocol;
 
 namespace ParallelChatServer.Services;
 
-public sealed class ChatService : IChatService
+public sealed class ChatService(
+    IOptions<ChatOptions> options,
+    IConnectionRegistry registry,
+    IPresenceNotifier presence,
+    ILogger<ChatService> logger) : IChatService
 {
-    public const int MaxOfflineMessagesPerUser = 100;
-    public const int MaxUsernameLength = 32;
-
-    private readonly ConcurrentDictionary<string, ClientConnection> _activeUsers = new();
+    private readonly ChatOptions _options = options.Value;
     private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _offlineMessages = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _groups = new();
 
@@ -20,7 +24,7 @@ public sealed class ChatService : IChatService
         if (string.IsNullOrEmpty(normalized))
             return false;
 
-        if (normalized.Length > MaxUsernameLength)
+        if (normalized.Length > _options.MaxUsernameLength)
             return false;
 
         return normalized.All(c => !char.IsWhiteSpace(c));
@@ -31,15 +35,7 @@ public sealed class ChatService : IChatService
         ClientConnection connection,
         CancellationToken cancellationToken)
     {
-        ClientConnection? replaced = null;
-        _activeUsers.AddOrUpdate(
-            username,
-            connection,
-            (_, old) =>
-            {
-                replaced = old;
-                return connection;
-            });
+        var replaced = registry.ReplaceConnection(username, connection);
 
         if (replaced is not null)
         {
@@ -49,8 +45,16 @@ public sealed class ChatService : IChatService
                 cancellationToken);
         }
 
-        Console.WriteLine($"[+] User connected: {username}");
+        logger.LogInformation("User connected: {Username}", username);
+
         await FlushOfflineMessagesAsync(username, connection, cancellationToken);
+
+        await presence.BroadcastEventAsync(
+            ServerEvents.UserOnline,
+            new { username },
+            exclude: connection,
+            cancellationToken: cancellationToken);
+
         return username;
     }
 
@@ -60,24 +64,60 @@ public sealed class ChatService : IChatService
         string message,
         CancellationToken cancellationToken)
     {
-        var formattedMsg = $"[Private from {sender}]: {message}";
+        var sentAt = DateTimeOffset.UtcNow;
+        var payload = ChatMessagePayloads.Private(sender, target, message, sentAt);
+        var serialized = ServerMessageFactory.CreateMessage(payload);
 
-        if (_activeUsers.TryGetValue(target, out var targetConnection))
+        if (registry.TryGetConnection(target, out var targetConnection))
         {
-            await targetConnection.SendTextAsync(formattedMsg, cancellationToken);
+            await targetConnection.SendMessageAsync(payload, cancellationToken);
             return;
         }
 
         var queue = _offlineMessages.GetOrAdd(target, _ => new ConcurrentQueue<string>());
-        EnqueueOfflineMessage(queue, formattedMsg);
-        Console.WriteLine($"[*] Saved offline message for {target}");
+        EnqueueOfflineMessage(queue, serialized);
+        logger.LogInformation("Saved offline private message for {Target}", target);
     }
 
-    public void JoinGroup(string username, string groupName)
+    public async Task JoinGroupAsync(
+        string username,
+        string groupName,
+        CancellationToken cancellationToken)
     {
         var groupUsers = _groups.GetOrAdd(groupName, _ => new ConcurrentDictionary<string, byte>());
         groupUsers.TryAdd(username, 0);
-        Console.WriteLine($"[*] {username} joined group {groupName}");
+        logger.LogInformation("{Username} joined group {GroupName}", username, groupName);
+
+        await presence.SendEventToGroupMembersAsync(
+            groupName,
+            groupUsers.Keys,
+            ServerEvents.GroupJoined,
+            new { group = groupName, username },
+            excludeUsername: null,
+            cancellationToken: cancellationToken);
+    }
+
+    public async Task LeaveGroupAsync(
+        string username,
+        string groupName,
+        CancellationToken cancellationToken)
+    {
+        if (!_groups.TryGetValue(groupName, out var members))
+            return;
+
+        members.TryRemove(username, out _);
+
+        if (members.IsEmpty)
+            _groups.TryRemove(groupName, out _);
+
+        logger.LogInformation("{Username} left group {GroupName}", username, groupName);
+
+        await presence.SendEventToGroupMembersAsync(
+            groupName,
+            members.Keys.Append(username),
+            ServerEvents.GroupLeft,
+            new { group = groupName, username },
+            cancellationToken: cancellationToken);
     }
 
     public async Task SendGroupMessageAsync(
@@ -89,29 +129,61 @@ public sealed class ChatService : IChatService
         if (!_groups.TryGetValue(groupName, out var members))
             return;
 
-        var formattedMsg = $"[{groupName}] {sender}: {message}";
+        var sentAt = DateTimeOffset.UtcNow;
+        var payload = ChatMessagePayloads.Group(groupName, sender, message, sentAt);
 
+        var tasks = new List<Task>();
         foreach (var member in members.Keys)
         {
-            if (member == sender)
+            if (string.Equals(member, sender, StringComparison.Ordinal))
                 continue;
 
-            if (_activeUsers.TryGetValue(member, out var connection))
-            {
-                await connection.SendTextAsync(formattedMsg, cancellationToken);
-            }
+            if (!registry.TryGetConnection(member, out var connection))
+                continue;
+
+            tasks.Add(connection.SendMessageAsync(payload, cancellationToken));
         }
+
+        await Task.WhenAll(tasks);
     }
 
-    public void DisconnectUser(string username, ClientConnection connection)
+    public async Task DisconnectUserAsync(
+        string username,
+        ClientConnection connection,
+        CancellationToken cancellationToken)
     {
-        if (_activeUsers.TryGetValue(username, out var current) && ReferenceEquals(current, connection))
+        if (!registry.TryRemove(username, connection))
+            return;
+
+        logger.LogInformation("User disconnected: {Username}", username);
+        RemoveUserFromAllGroups(username);
+
+        await presence.BroadcastEventAsync(
+            ServerEvents.UserOffline,
+            new { username },
+            cancellationToken: cancellationToken);
+    }
+
+    public IReadOnlyList<string> GetOnlineUsernames() => registry.GetOnlineUsernames();
+
+    public IReadOnlyList<string> GetGroupsForUser(string username)
+    {
+        var result = new List<string>();
+        foreach (var (groupName, members) in _groups)
         {
-            _activeUsers.TryRemove(username, out _);
-            Console.WriteLine($"[-] User disconnected: {username}");
+            if (members.ContainsKey(username))
+                result.Add(groupName);
         }
 
-        RemoveUserFromAllGroups(username);
+        return result.OrderBy(static g => g, StringComparer.Ordinal).ToArray();
+    }
+
+    public IReadOnlyList<string> GetGroupMembers(string groupName)
+    {
+        if (!_groups.TryGetValue(groupName, out var members))
+            return Array.Empty<string>();
+
+        return members.Keys.OrderBy(static u => u, StringComparer.Ordinal).ToArray();
     }
 
     private async Task FlushOfflineMessagesAsync(
@@ -128,18 +200,15 @@ public sealed class ChatService : IChatService
         }
 
         if (queue.IsEmpty)
-        {
             _offlineMessages.TryRemove(username, out _);
-        }
     }
 
-    private static void EnqueueOfflineMessage(ConcurrentQueue<string> queue, string message)
+    private void EnqueueOfflineMessage(ConcurrentQueue<string> queue, string message)
     {
         queue.Enqueue(message);
 
-        while (queue.Count > MaxOfflineMessagesPerUser && queue.TryDequeue(out _))
+        while (queue.Count > _options.MaxOfflineMessagesPerUser && queue.TryDequeue(out _))
         {
-            // Drop oldest messages when over limit
         }
     }
 
@@ -150,9 +219,7 @@ public sealed class ChatService : IChatService
             members.TryRemove(username, out _);
 
             if (members.IsEmpty)
-            {
                 _groups.TryRemove(groupName, out _);
-            }
         }
     }
 }

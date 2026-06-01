@@ -8,35 +8,35 @@
 
 ### Що вже є (база для захисту)
 
-| Вимога практичної | Статус |
-|-------------------|--------|
-| Серверний модуль | ✅ `ParallelChatServer` |
-| Конкурентне обслуговування (async per connection) | ✅ `WebSocketSessionLoop` + `Task` на кожне WS |
-| Потокобезпечні структури | ✅ `ConcurrentDictionary`, `SemaphoreSlim` на send |
-| Реєстрація унікальних імен | ✅ `register` (без пароля) |
-| Приватні повідомлення | ✅ `private_message` |
-| Групи | ✅ `join_group`, `group_message` |
-| Офлайн private (обмежено) | ✅ черга до 100, flush при reconnect |
-| Відключення / reconnect | ✅ `DisconnectUser`, replace connection |
-| Handler-архітектура, SOLID на сервері | ✅ |
+| Вимога практичної                                 | Статус                                             |
+| ------------------------------------------------- | -------------------------------------------------- |
+| Серверний модуль                                  | ✅ `ParallelChatServer`                            |
+| Конкурентне обслуговування (async per connection) | ✅ `WebSocketSessionLoop` + `Task` на кожне WS     |
+| Потокобезпечні структури                          | ✅ `ConcurrentDictionary`, `SemaphoreSlim` на send |
+| Реєстрація унікальних імен                        | ✅ `register` (без пароля)                         |
+| Приватні повідомлення                             | ✅ `private_message`                               |
+| Групи                                             | ✅ `join_group`, `group_message`                   |
+| Офлайн private (обмежено)                         | ✅ черга до 100, flush при reconnect               |
+| Відключення / reconnect                           | ✅ `DisconnectUser`, replace connection            |
+| Handler-архітектура, SOLID на сервері             | ✅                                                 |
 
 ### Що відсутнє для повного проєкту (15 балів)
 
-| Вимога | Статус |
-|--------|--------|
-| Клієнтський модуль (UI) | ❌ |
-| Авторизація (логін/пароль, JWT або сесії) | ❌ |
-| БД / персистентність | ❌ |
-| Журнал подій + статус доставлення | ❌ |
-| Перелік учасників (broadcast/API) | ❌ частково (лише в пам’яті, без протоколу) |
-| Форматування повідомлень | ❌ (plain text) |
-| Файли / мультимедіа | ❌ |
-| `leave_group` | ❌ |
-| Структурований JSON-протокол (клієнт ↔ сервер) | ❌ частково (вхід JSON, вихід часто text) |
-| Тести (unit + integration) | ❌ |
-| Docker + Makefile (dev) | ❌ |
-| Документація моделі паралелізму + LAN-тест | ❌ |
-| WSS / шифрування транспорту | ❌ (опційно після MVP) |
+| Вимога                                         | Статус                                      |
+| ---------------------------------------------- | ------------------------------------------- |
+| Клієнтський модуль (UI)                        | ❌                                          |
+| Авторизація (логін/пароль, JWT або сесії)      | ❌                                          |
+| БД / персистентність                           | ❌                                          |
+| Журнал подій + статус доставлення              | ❌                                          |
+| Перелік учасників (broadcast/API)              | ❌ частково (лише в пам’яті, без протоколу) |
+| Форматування повідомлень                       | ❌ (plain text)                             |
+| Файли / мультимедіа                            | ❌                                          |
+| `leave_group`                                  | ❌                                          |
+| Структурований JSON-протокол (клієнт ↔ сервер) | ❌ частково (вхід JSON, вихід часто text)   |
+| Тести (unit + integration)                     | ❌                                          |
+| Docker + Makefile (dev)                        | ❌                                          |
+| Документація моделі паралелізму + LAN-тест     | ❌                                          |
+| WSS / шифрування транспорту                    | ❌ (опційно після MVP)                      |
 
 ### Цільова структура репозиторію (monorepo)
 
@@ -68,16 +68,16 @@ ParallelChatServer/          # корінь git-репо (можна перей�
 
 ## 1. Фази виконання (огляд)
 
-| Фаза | Назва | Результат | Орієнтовна залежність |
-|------|--------|-----------|------------------------|
-| **A** | Протокол v2 + фундамент | Єдиний JSON envelope, події, список users | — |
-| **B** | Auth + користувачі в БД | JWT, register/login, зв’язок WS з identity | A |
-| **C** | Персистентність + журнал | PostgreSQL/SQLite, історія, delivery status | B |
-| **D** | Медіа та форматування | Upload, markdown/rich, binary over WS | A, C |
-| **E** | React-клієнт | Повний UI, LAN-ready | A, B |
-| **F** | Тести | Unit + integration, coverage критичних шляхів | A–D |
-| **G** | DevOps | Docker, Makefile, compose | B, E |
-| **H** | Захист і polish | README, DEFENSE, метрики, опційно WSS | усе |
+| Фаза  | Назва                    | Результат                                     | Орієнтовна залежність |
+| ----- | ------------------------ | --------------------------------------------- | --------------------- |
+| **A** | Протокол v2 + фундамент  | Єдиний JSON envelope, події, список users     | —                     |
+| **B** | Auth + користувачі в БД  | JWT, register/login, зв’язок WS з identity    | A                     |
+| **C** | Персистентність + журнал | PostgreSQL/SQLite, історія, delivery status   | B                     |
+| **D** | Медіа та форматування    | Upload, markdown/rich, binary over WS         | A, C                  |
+| **E** | React-клієнт             | Повний UI, LAN-ready                          | A, B                  |
+| **F** | Тести                    | Unit + integration, coverage критичних шляхів | A–D                   |
+| **G** | DevOps                   | Docker, Makefile, compose                     | B, E                  |
+| **H** | Захист і polish          | README, DEFENSE, метрики, опційно WSS         | усе                   |
 
 Порядок **B → C** можна частково паралелити з **E** (mock API), але для інтеграційних тестів краще B перед E.
 
@@ -97,7 +97,7 @@ ParallelChatServer/          # корінь git-репо (можна перей�
 {
   "action": "register",
   "requestId": "optional-uuid",
-  "payload": { }
+  "payload": {}
 }
 ```
 
@@ -107,7 +107,7 @@ ParallelChatServer/          # корінь git-репо (можна перей�
 {
   "type": "message|event|error|ack",
   "requestId": "...",
-  "payload": { }
+  "payload": {}
 }
 ```
 
@@ -116,14 +116,14 @@ ParallelChatServer/          # корінь git-репо (можна перей�
 
 ### A.2 Рефакторинг сервера під envelope
 
-| Задача | Файли / підхід |
-|--------|----------------|
-| Константи actions | `Protocol/ChatActions.cs` |
-| Парсинг envelope | `Protocol/JsonPayloadReader.cs` або `Protocol/MessageEnvelope.cs` |
-| Відповіді через builder | `Protocol/ServerMessageFactory.cs` (без дублювання JSON-рядків у handlers) |
-| Handlers оновити | `Messaging/Handlers/*` — повертати structured events |
-| `leave_group` | `LeaveGroupMessageHandler` + `IChatService.LeaveGroup` |
-| `list_users` | handler → snapshot `_activeUsers` keys (+ опційно «був онлайн» пізніше з БД) |
+| Задача                   | Файли / підхід                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| Константи actions        | `Protocol/ChatActions.cs`                                                            |
+| Парсинг envelope         | `Protocol/JsonPayloadReader.cs` або `Protocol/MessageEnvelope.cs`                    |
+| Відповіді через builder  | `Protocol/ServerMessageFactory.cs` (без дублювання JSON-рядків у handlers)           |
+| Handlers оновити         | `Messaging/Handlers/*` — повертати structured events                                 |
+| `leave_group`            | `LeaveGroupMessageHandler` + `IChatService.LeaveGroup`                               |
+| `list_users`             | handler → snapshot `_activeUsers` keys (+ опційно «був онлайн» пізніше з БД)         |
 | Broadcast online/offline | `IChatService` → `IConnectionRegistry` + `IUserPresenceNotifier` (інтерфейс для SRP) |
 
 **SOLID:** не роздувати `ChatService` — виділити:
@@ -161,13 +161,13 @@ ParallelChatServer/          # корінь git-репо (можна перей�
 
 ### B.1 Вибір стеку (рекомендація)
 
-| Компонент | Вибір | Обґрунтування |
-|-----------|--------|----------------|
-| БД (dev) | **PostgreSQL** у Docker | близько до «прод», добре для захисту |
-| БД (CI/локально без Docker) | SQLite fallback або Testcontainers | швидкі тести |
-| ORM | **EF Core** | стандарт для ASP.NET, міграції |
-| Auth | **JWT Bearer** + refresh token (опційно) | stateless WS upgrade |
-| Паролі | **ASP.NET Identity** або власні `IPasswordHasher` | не зберігати plain text |
+| Компонент                   | Вибір                                             | Обґрунтування                        |
+| --------------------------- | ------------------------------------------------- | ------------------------------------ |
+| БД (dev)                    | **PostgreSQL** у Docker                           | близько до «прод», добре для захисту |
+| БД (CI/локально без Docker) | SQLite fallback або Testcontainers                | швидкі тести                         |
+| ORM                         | **EF Core**                                       | стандарт для ASP.NET, міграції       |
+| Auth                        | **JWT Bearer** + refresh token (опційно)          | stateless WS upgrade                 |
+| Паролі                      | **ASP.NET Identity** або власні `IPasswordHasher` | не зберігати plain text              |
 
 ### B.2 Модель даних (мінімум)
 
@@ -229,12 +229,12 @@ AuditLog / Events: Id, Type, UserId, PayloadJson, CreatedAt
 
 ### C.2 Сервіси
 
-| Сервіс | Відповідальність |
-|--------|------------------|
-| `IMessageRepository` | зберегти, отримати offline, оновити status |
-| `IGroupRepository` | членство персистентне (переживає restart сервера) |
+| Сервіс                    | Відповідальність                                  |
+| ------------------------- | ------------------------------------------------- |
+| `IMessageRepository`      | зберегти, отримати offline, оновити status        |
+| `IGroupRepository`        | членство персистентне (переживає restart сервера) |
 | `IMessageDeliveryService` | online → push WS; offline → DB + status `Pending` |
-| `IEventLogService` | append-only журнал для захисту |
+| `IEventLogService`        | append-only журнал для захисту                    |
 
 ### C.3 Поведінка
 
@@ -263,11 +263,11 @@ AuditLog / Events: Id, Type, UserId, PayloadJson, CreatedAt
 
 ### D.2 Файли та мультимедіа
 
-| Підхід | Опис |
-|--------|------|
-| REST upload | `POST /api/files` (multipart) → `{ fileId, url }` |
-| WS notify | повідомлення з `attachmentIds` або inline metadata |
-| Зберігання | локальна папка `storage/` у dev; volume в Docker; пізніше S3-совместимий |
+| Підхід      | Опис                                                                     |
+| ----------- | ------------------------------------------------------------------------ |
+| REST upload | `POST /api/files` (multipart) → `{ fileId, url }`                        |
+| WS notify   | повідомлення з `attachmentIds` або inline metadata                       |
+| Зберігання  | локальна папка `storage/` у dev; volume в Docker; пізніше S3-совместимий |
 
 Обмеження: max file size (config), allowed MIME whitelist (images, audio, pdf).
 
@@ -286,13 +286,13 @@ AuditLog / Events: Id, Type, UserId, PayloadJson, CreatedAt
 
 ### E.1 Стек
 
-| Технологія | Призначення |
-|------------|-------------|
-| Vite + React 19 + TypeScript | швидкий dev |
-| TanStack Query | REST auth, file list |
-| Zustand або Redux Toolkit | WS state, presence |
-| Tailwind CSS + shadcn/ui | UI |
-| React Router | login / chat |
+| Технологія                   | Призначення          |
+| ---------------------------- | -------------------- |
+| Vite + React 19 + TypeScript | швидкий dev          |
+| TanStack Query               | REST auth, file list |
+| Zustand або Redux Toolkit    | WS state, presence   |
+| Tailwind CSS + shadcn/ui     | UI                   |
+| React Router                 | login / chat         |
 
 ### E.2 Структура клієнта (чиста архітектура)
 
@@ -339,22 +339,22 @@ client/src/
 
 ### F.1 Unit-тести (`ParallelChatServer.UnitTests`)
 
-| Область | Приклади |
-|---------|----------|
-| `ChatService` / use cases | username validation, offline queue cap, leave group |
-| Handlers | mock `IChatService`, невалідний JSON → error envelope |
-| `MessageDispatcher` | unknown action, routing |
-| Auth | password hash, JWT claims |
+| Область                   | Приклади                                              |
+| ------------------------- | ----------------------------------------------------- |
+| `ChatService` / use cases | username validation, offline queue cap, leave group   |
+| Handlers                  | mock `IChatService`, невалідний JSON → error envelope |
+| `MessageDispatcher`       | unknown action, routing                               |
+| Auth                      | password hash, JWT claims                             |
 
 ### F.2 Integration-тести (`ParallelChatServer.IntegrationTests`)
 
-| Сценарій | Техніка |
-|----------|---------|
-| WS register → private → group | `WebApplicationFactory` + `ClientWebSocket` |
-| Reconnect + offline flush | два послідовні connect |
-| Concurrent clients | `Task.WhenAll` 10–50 WS (навантаження легке) |
-| Auth flow | HTTP login + WS with token |
-| DB | Testcontainers PostgreSQL або SQLite in-memory |
+| Сценарій                      | Техніка                                        |
+| ----------------------------- | ---------------------------------------------- |
+| WS register → private → group | `WebApplicationFactory` + `ClientWebSocket`    |
+| Reconnect + offline flush     | два послідовні connect                         |
+| Concurrent clients            | `Task.WhenAll` 10–50 WS (навантаження легке)   |
+| Auth flow                     | HTTP login + WS with token                     |
+| DB                            | Testcontainers PostgreSQL або SQLite in-memory |
 
 ### F.3 E2E (опційно, низький пріоритет)
 
@@ -374,20 +374,20 @@ client/src/
 
 ```yaml
 services:
-  db:        # postgres:16
-  server:    # build ./server, depends_on db, ports 5050
-  client:    # build ./client, ports 5173, env VITE_API_URL
+  db: # postgres:16
+  server: # build ./server, depends_on db, ports 5050
+  client: # build ./client, ports 5173, env VITE_API_URL
 ```
 
 ### G.2 `Makefile` цілі
 
-| Target | Дія |
-|--------|-----|
-| `make dev` | `docker compose up --build` |
-| `make down` | `docker compose down` |
-| `make test` | unit + integration |
-| `make logs` | `docker compose logs -f server` |
-| `make migrate` | `dotnet ef database update` |
+| Target         | Дія                             |
+| -------------- | ------------------------------- |
+| `make dev`     | `docker compose up --build`     |
+| `make down`    | `docker compose down`           |
+| `make test`    | unit + integration              |
+| `make logs`    | `docker compose logs -f server` |
+| `make migrate` | `dotnet ef database update`     |
 
 ### G.3 Dockerfile server
 
@@ -422,30 +422,30 @@ services:
 
 ### H.3 Опційні розширення (після обов’язкових)
 
-| Тема | Опис |
-|------|------|
-| **TLS / WSS** | reverse proxy (Caddy/Traefik) або Kestrel cert |
+| Тема               | Опис                                                       |
+| ------------------ | ---------------------------------------------------------- |
+| **TLS / WSS**      | reverse proxy (Caddy/Traefik) або Kestrel cert             |
 | **E2E encryption** | Signal-style або shared room keys — окремий research spike |
-| **SignalR** | не потрібен, якщо raw WS задовольняє вимоги |
-| **Metrics** | Prometheus + Grafana (demonstration) |
+| **SignalR**        | не потрібен, якщо raw WS задовольняє вимоги                |
+| **Metrics**        | Prometheus + Grafana (demonstration)                       |
 
 ---
 
 ## 10. Мапінг вимог практичної → фази
 
-| Вимога з методички | Фаза |
-|--------------------|------|
-| Сервер + клієнт | E + існуючий сервер |
-| Багато одночасних клієнтів | A (presence) + F (concurrent test) + DEFENSE |
-| Private + groups | є → A (`leave_group`), C (persist) |
-| Перелік учасників, відключення | A (`list_users`, events) |
-| Офлайн / reconnect | є → C (DB) |
-| Текст + форматування | D + E |
-| Файли + мультимедіа | D + E |
-| Журнал + статус доставлення | C |
-| Розподіленість / LAN | E + H |
-| Auth | B |
-| Обґрунтування паралелізму | H |
+| Вимога з методички             | Фаза                                         |
+| ------------------------------ | -------------------------------------------- |
+| Сервер + клієнт                | E + існуючий сервер                          |
+| Багато одночасних клієнтів     | A (presence) + F (concurrent test) + DEFENSE |
+| Private + groups               | є → A (`leave_group`), C (persist)           |
+| Перелік учасників, відключення | A (`list_users`, events)                     |
+| Офлайн / reconnect             | є → C (DB)                                   |
+| Текст + форматування           | D + E                                        |
+| Файли + мультимедіа            | D + E                                        |
+| Журнал + статус доставлення    | C                                            |
+| Розподіленість / LAN           | E + H                                        |
+| Auth                           | B                                            |
+| Обґрунтування паралелізму      | H                                            |
 
 ---
 
@@ -453,64 +453,64 @@ services:
 
 Кожен пункт — окремий PR або commit за запитом користувача.
 
-1. **A.1** `docs/PROTOCOL.md` + `ChatOptions` в appsettings  
-2. **A.2** Server JSON envelope + `ServerMessageFactory`  
-3. **A.3** `leave_group`, `list_users`, presence broadcast  
-4. **A.4** `ILogger` замість Console  
-5. **B.1** EF Core + User entity + migrations  
-6. **B.2** `/api/auth/register`, `/api/auth/login`, JWT middleware  
-7. **B.3** WS authenticate; оновити handlers  
-8. **C.1** Messages + Groups tables + repositories  
-9. **C.2** Delivery status + event log + reconnect flush з БД  
-10. **D.1** File upload API + storage volume  
-11. **D.2** Markdown content type в протоколі та UI  
-12. **E.1** Scaffold React (Vite) + auth screens  
-13. **E.2** WebSocket hook + chat UI + presence sidebar  
-14. **E.3** Groups UI + file upload UI  
-15. **F.1** Unit tests handlers + ChatService  
-16. **F.2** Integration tests WS + auth + DB  
-17. **G.1** docker-compose + Dockerfiles + Makefile  
-18. **G.2** Move server to `server/` (optional refactor)  
-19. **H.1** README + DEFENSE + ARCHITECTURE  
-20. **H.2** (Optional) WSS via Traefik  
+1. **A.1** `docs/PROTOCOL.md` + `ChatOptions` в appsettings
+2. **A.2** Server JSON envelope + `ServerMessageFactory`
+3. **A.3** `leave_group`, `list_users`, presence broadcast
+4. **A.4** `ILogger` замість Console
+5. **B.1** EF Core + User entity + migrations
+6. **B.2** `/api/auth/register`, `/api/auth/login`, JWT middleware
+7. **B.3** WS authenticate; оновити handlers
+8. **C.1** Messages + Groups tables + repositories
+9. **C.2** Delivery status + event log + reconnect flush з БД
+10. **D.1** File upload API + storage volume
+11. **D.2** Markdown content type в протоколі та UI
+12. **E.1** Scaffold React (Vite) + auth screens
+13. **E.2** WebSocket hook + chat UI + presence sidebar
+14. **E.3** Groups UI + file upload UI
+15. **F.1** Unit tests handlers + ChatService
+16. **F.2** Integration tests WS + auth + DB
+17. **G.1** docker-compose + Dockerfiles + Makefile
+18. **G.2** Move server to `server/` (optional refactor)
+19. **H.1** README + DEFENSE + ARCHITECTURE
+20. **H.2** (Optional) WSS via Traefik
 
 ---
 
 ## 12. Ризики та рішення
 
-| Риск | Мітигація |
-|------|-----------|
-| Scope creep (SignalR, microservices) | тримати monolith + monorepo до захисту |
-| Breaking зміни протоколу | версія в envelope `"v": 2`, підтримка v1 один спринт |
-| Over-engineering (багато csproj) | спочатку folders, split пізніше |
-| LAN / CORS / mixed content | env-based URLs, HTTP у dev, WSS у prod doc |
-| Тести flaky WS | deterministic `WebApplicationFactory`, timeouts з config |
+| Риск                                 | Мітигація                                                |
+| ------------------------------------ | -------------------------------------------------------- |
+| Scope creep (SignalR, microservices) | тримати monolith + monorepo до захисту                   |
+| Breaking зміни протоколу             | версія в envelope `"v": 2`, підтримка v1 один спринт     |
+| Over-engineering (багато csproj)     | спочатку folders, split пізніше                          |
+| LAN / CORS / mixed content           | env-based URLs, HTTP у dev, WSS у prod doc               |
+| Тести flaky WS                       | deterministic `WebApplicationFactory`, timeouts з config |
 
 ---
 
 ## 13. Критерії «готово до захисту»
 
-- [ ] `make dev` піднімає server + db + client  
-- [ ] 3+ клієнти в LAN: private, group, file, markdown  
-- [ ] Auth: не можна читати чужі private без login  
-- [ ] Restart server: групи/історія з БД; offline доставка  
-- [ ] `dotnet test` + документована модель паралелізму  
-- [ ] Журнал подій переглядається (API або admin endpoint)  
-- [ ] Код без зайвих коментарів, SOLID на server і client  
-- [ ] PLAN.md оновлено: виконані пункти відмічені  
+- [ ] `make dev` піднімає server + db + client
+- [ ] 3+ клієнти в LAN: private, group, file, markdown
+- [ ] Auth: не можна читати чужі private без login
+- [ ] Restart server: групи/історія з БД; offline доставка
+- [ ] `dotnet test` + документована модель паралелізму
+- [ ] Журнал подій переглядається (API або admin endpoint)
+- [ ] Код без зайвих коментарів, SOLID на server і client
+- [ ] PLAN.md оновлено: виконані пункти відмічені
 
 ---
 
 ## 14. Девіації від методички (для звіту)
 
-| Рішення | Обґрунтування |
-|---------|----------------|
-| Raw WebSockets замість TCP sockets | стандарт для web-клієнта, той самий concurrent model |
-| React замість desktop-клієнта | демонстрація в браузері з LAN, сучасний UI |
-| PostgreSQL замість файлового сховища | цілісність, транзакції, звітність для журналу |
-| JWT замість session cookie | зручно для WS query string / header |
-| Відмова від SignalR | явний контроль протоколу та навчальна цінність |
+| Рішення                              | Обґрунтування                                        |
+| ------------------------------------ | ---------------------------------------------------- |
+| Raw WebSockets замість TCP sockets   | стандарт для web-клієнта, той самий concurrent model |
+| React замість desktop-клієнта        | демонстрація в браузері з LAN, сучасний UI           |
+| PostgreSQL замість файлового сховища | цілісність, транзакції, звітність для журналу        |
+| JWT замість session cookie           | зручно для WS query string / header                  |
+| Відмова від SignalR                  | явний контроль протоколу та навчальна цінність       |
 
 ---
 
-*Останнє оновлення плану: при створенні файлу. По завершенні кожної фази оновлюйте чеклісти в §13 і статуси в §0.*
+_Останнє оновлення плану: при створенні файлу. По завершенні кожної фази оновлюйте чеклісти в §13 і статуси в §0._

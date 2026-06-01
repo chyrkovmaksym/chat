@@ -15,10 +15,18 @@ public sealed class JoinGroupMessageHandler(IChatService chatService) : Authenti
 
         if (!JsonPayloadReader.TryGetRequiredString(context.Payload, "group", out var groupName))
         {
-            await context.Connection.SendErrorAsync("Missing group", context.CancellationToken);
+            await context.Connection.SendErrorAsync(
+                "Missing group",
+                context.CancellationToken,
+                context.RequestId);
             return;
         }
 
-        chatService.JoinGroup(username, groupName);
+        await chatService.JoinGroupAsync(username, groupName, context.CancellationToken);
+
+        await context.Connection.SendAckAsync(
+            context.RequestId,
+            new { group = groupName },
+            context.CancellationToken);
     }
 }

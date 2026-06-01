@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
-using System.Text.Json;
+using Microsoft.Extensions.Options;
+using ParallelChatServer.Configuration;
 using ParallelChatServer.Infrastructure;
 using ParallelChatServer.Messaging;
 using ParallelChatServer.Protocol;
@@ -8,12 +9,15 @@ using ParallelChatServer.Services;
 namespace ParallelChatServer.WebSockets;
 
 public sealed class WebSocketSessionLoop(
+    IOptions<ChatOptions> options,
     IChatService chatService,
-    MessageDispatcher dispatcher)
+    MessageDispatcher dispatcher,
+    ILogger<WebSocketSessionLoop> logger)
 {
     public async Task RunAsync(ClientConnection connection, CancellationToken cancellationToken)
     {
         var session = new ClientSession();
+        var maxBytes = options.Value.MaxMessageBytes;
 
         try
         {
@@ -21,57 +25,55 @@ public sealed class WebSocketSessionLoop(
             {
                 var messageString = await WebSocketHelpers.ReceiveFullTextMessageAsync(
                     connection.Socket,
-                    cancellationToken);
+                    cancellationToken,
+                    maxBytes);
 
                 if (messageString is null)
                     break;
 
-                JsonElement payload;
-                try
+                if (!ClientEnvelope.TryParse(messageString, out var envelope, out var parseError))
                 {
-                    payload = JsonSerializer.Deserialize<JsonElement>(messageString);
-                }
-                catch (JsonException ex)
-                {
-                    Console.WriteLine(ex.ToString());
-                    await connection.SendErrorAsync("Invalid JSON", cancellationToken);
+                    logger.LogWarning("Invalid client envelope: {Error}", parseError);
+                    await connection.SendErrorAsync(parseError ?? "Invalid request", cancellationToken);
                     continue;
                 }
 
-                if (!JsonPayloadReader.TryGetAction(payload, out var action))
-                {
-                    await connection.SendErrorAsync("Missing action", cancellationToken);
-                    continue;
-                }
+                logger.LogDebug(
+                    "Dispatching action {Action} requestId={RequestId}",
+                    envelope!.Action,
+                    envelope.RequestId);
 
                 var context = new MessageContext
                 {
                     Connection = connection,
                     Session = session,
-                    Payload = payload,
+                    RequestId = envelope.RequestId,
+                    Payload = envelope.Payload,
                     CancellationToken = cancellationToken
                 };
 
-                await dispatcher.DispatchAsync(action, context);
+                await dispatcher.DispatchAsync(envelope.Action, context);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Server or client shutdown
         }
         catch (WebSocketException ex)
         {
-            Console.WriteLine(ex.ToString());
+            logger.LogWarning(ex, "WebSocket error");
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex.ToString());
+            logger.LogError(ex, "Unhandled session error");
         }
         finally
         {
             if (session.Username is not null)
             {
-                chatService.DisconnectUser(session.Username, connection);
+                await chatService.DisconnectUserAsync(
+                    session.Username,
+                    connection,
+                    CancellationToken.None);
             }
         }
     }

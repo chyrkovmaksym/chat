@@ -10,7 +10,7 @@ public sealed class PrivateMessageHandler(IChatService chatService) : Authentica
     public override async Task HandleAsync(MessageContext context)
     {
         var sender = await RequireUsernameAsync(context);
-        if (sender is null)
+        if (sender is null || context.Session.UserId is not { } senderId)
             return;
 
         if (!JsonPayloadReader.TryGetRequiredStrings(
@@ -27,7 +27,12 @@ public sealed class PrivateMessageHandler(IChatService chatService) : Authentica
             return;
         }
 
-        await chatService.SendPrivateMessageAsync(sender, target, message, context.CancellationToken);
+        await chatService.SendPrivateMessageAsync(
+            senderId,
+            sender,
+            target,
+            message,
+            context.CancellationToken);
 
         await context.Connection.SendAckAsync(
             context.RequestId,

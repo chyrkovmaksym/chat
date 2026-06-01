@@ -21,6 +21,7 @@ public sealed class WebSocketAuthService(IChatService chatService) : IWebSocketA
             return false;
 
         await chatService.ConnectUserAsync(
+            session.UserId!.Value,
             session.Username!,
             connection,
             cancellationToken);

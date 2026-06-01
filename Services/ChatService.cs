@@ -1,28 +1,26 @@
-using System.Collections.Concurrent;
 using System.Net.WebSockets;
-using Microsoft.Extensions.Options;
 using ParallelChatServer.Application.Auth;
-using ParallelChatServer.Configuration;
+using ParallelChatServer.Application.Messaging;
+using ParallelChatServer.Application.Persistence;
 using ParallelChatServer.Infrastructure;
 using ParallelChatServer.Protocol;
 
 namespace ParallelChatServer.Services;
 
 public sealed class ChatService(
-    IOptions<ChatOptions> options,
     IUsernameValidator usernameValidator,
     IConnectionRegistry registry,
     IPresenceNotifier presence,
+    IMessageDeliveryService delivery,
+    IGroupRepository groupRepository,
+    IEventLogService eventLog,
     ILogger<ChatService> logger) : IChatService
 {
-    private readonly ChatOptions _options = options.Value;
-    private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _offlineMessages = new();
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _groups = new();
-
     public bool IsValidUsername(string? username, out string? normalized) =>
         usernameValidator.IsValid(username, out normalized);
 
     public async Task<string?> ConnectUserAsync(
+        Guid userId,
         string username,
         ClientConnection connection,
         CancellationToken cancellationToken)
@@ -39,7 +37,7 @@ public sealed class ChatService(
 
         logger.LogInformation("User connected: {Username}", username);
 
-        await FlushOfflineMessagesAsync(username, connection, cancellationToken);
+        await delivery.FlushPendingAsync(userId, username, connection, cancellationToken);
 
         await presence.BroadcastEventAsync(
             ServerEvents.UserOnline,
@@ -47,100 +45,91 @@ public sealed class ChatService(
             exclude: connection,
             cancellationToken: cancellationToken);
 
+        await eventLog.LogAsync(
+            AuditEventTypes.UserConnected,
+            userId,
+            new { username },
+            cancellationToken);
+
         return username;
     }
 
-    public async Task SendPrivateMessageAsync(
-        string sender,
+    public Task SendPrivateMessageAsync(
+        Guid senderId,
+        string senderUsername,
         string target,
         string message,
-        CancellationToken cancellationToken)
-    {
-        var sentAt = DateTimeOffset.UtcNow;
-        var payload = ChatMessagePayloads.Private(sender, target, message, sentAt);
-        var serialized = ServerMessageFactory.CreateMessage(payload);
-
-        if (registry.TryGetConnection(target, out var targetConnection))
-        {
-            await targetConnection.SendMessageAsync(payload, cancellationToken);
-            return;
-        }
-
-        var queue = _offlineMessages.GetOrAdd(target, _ => new ConcurrentQueue<string>());
-        EnqueueOfflineMessage(queue, serialized);
-        logger.LogInformation("Saved offline private message for {Target}", target);
-    }
+        CancellationToken cancellationToken) =>
+        delivery.SendPrivateMessageAsync(senderId, senderUsername, target, message, cancellationToken);
 
     public async Task JoinGroupAsync(
+        Guid userId,
         string username,
         string groupName,
         CancellationToken cancellationToken)
     {
-        var groupUsers = _groups.GetOrAdd(groupName, _ => new ConcurrentDictionary<string, byte>());
-        groupUsers.TryAdd(username, 0);
-        logger.LogInformation("{Username} joined group {GroupName}", username, groupName);
+        var group = await groupRepository.GetOrCreateGroupAsync(groupName, cancellationToken);
+        await groupRepository.AddMemberAsync(group.Id, userId, cancellationToken);
 
+        logger.LogInformation("{Username} joined group {GroupName}", username, group.Name);
+
+        await eventLog.LogAsync(
+            AuditEventTypes.GroupJoined,
+            userId,
+            new { group = group.Name, username },
+            cancellationToken);
+
+        var members = await groupRepository.GetMemberUsernamesAsync(group.Id, cancellationToken);
         await presence.SendEventToGroupMembersAsync(
-            groupName,
-            groupUsers.Keys,
+            group.Name,
+            members,
             ServerEvents.GroupJoined,
-            new { group = groupName, username },
+            new { group = group.Name, username },
             excludeUsername: null,
             cancellationToken: cancellationToken);
     }
 
     public async Task LeaveGroupAsync(
+        Guid userId,
         string username,
         string groupName,
         CancellationToken cancellationToken)
     {
-        if (!_groups.TryGetValue(groupName, out var members))
+        var group = await groupRepository.GetByNameAsync(groupName, cancellationToken);
+        if (group is null)
             return;
 
-        members.TryRemove(username, out _);
+        await groupRepository.RemoveMemberAsync(group.Id, userId, cancellationToken);
 
-        if (members.IsEmpty)
-            _groups.TryRemove(groupName, out _);
+        logger.LogInformation("{Username} left group {GroupName}", username, group.Name);
 
-        logger.LogInformation("{Username} left group {GroupName}", username, groupName);
+        await eventLog.LogAsync(
+            AuditEventTypes.GroupLeft,
+            userId,
+            new { group = group.Name, username },
+            cancellationToken);
 
+        var members = await groupRepository.GetMemberUsernamesAsync(group.Id, cancellationToken);
+        var notifyMembers = members.Append(username).Distinct(StringComparer.Ordinal);
         await presence.SendEventToGroupMembersAsync(
-            groupName,
-            members.Keys.Append(username),
+            group.Name,
+            notifyMembers,
             ServerEvents.GroupLeft,
-            new { group = groupName, username },
+            new { group = group.Name, username },
             cancellationToken: cancellationToken);
     }
 
-    public async Task SendGroupMessageAsync(
-        string sender,
+    public Task SendGroupMessageAsync(
+        Guid senderId,
+        string senderUsername,
         string groupName,
         string message,
-        CancellationToken cancellationToken)
-    {
-        if (!_groups.TryGetValue(groupName, out var members))
-            return;
-
-        var sentAt = DateTimeOffset.UtcNow;
-        var payload = ChatMessagePayloads.Group(groupName, sender, message, sentAt);
-
-        var tasks = new List<Task>();
-        foreach (var member in members.Keys)
-        {
-            if (string.Equals(member, sender, StringComparison.Ordinal))
-                continue;
-
-            if (!registry.TryGetConnection(member, out var connection))
-                continue;
-
-            tasks.Add(connection.SendMessageAsync(payload, cancellationToken));
-        }
-
-        await Task.WhenAll(tasks);
-    }
+        CancellationToken cancellationToken) =>
+        delivery.SendGroupMessageAsync(senderId, senderUsername, groupName, message, cancellationToken);
 
     public async Task DisconnectUserAsync(
         string username,
+        Guid? userId,
         ClientConnection connection,
         CancellationToken cancellationToken)
     {
@@ -148,70 +137,34 @@ public sealed class ChatService(
             return;
 
         logger.LogInformation("User disconnected: {Username}", username);
-        RemoveUserFromAllGroups(username);
 
         await presence.BroadcastEventAsync(
             ServerEvents.UserOffline,
             new { username },
             cancellationToken: cancellationToken);
+
+        await eventLog.LogAsync(
+            AuditEventTypes.UserDisconnected,
+            userId,
+            new { username },
+            cancellationToken);
     }
 
     public IReadOnlyList<string> GetOnlineUsernames() => registry.GetOnlineUsernames();
 
-    public IReadOnlyList<string> GetGroupsForUser(string username)
-    {
-        var result = new List<string>();
-        foreach (var (groupName, members) in _groups)
-        {
-            if (members.ContainsKey(username))
-                result.Add(groupName);
-        }
+    public Task<IReadOnlyList<string>> GetGroupsForUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken) =>
+        groupRepository.GetGroupsForUserAsync(userId, cancellationToken);
 
-        return result.OrderBy(static g => g, StringComparer.Ordinal).ToArray();
-    }
-
-    public IReadOnlyList<string> GetGroupMembers(string groupName)
-    {
-        if (!_groups.TryGetValue(groupName, out var members))
-            return Array.Empty<string>();
-
-        return members.Keys.OrderBy(static u => u, StringComparer.Ordinal).ToArray();
-    }
-
-    private async Task FlushOfflineMessagesAsync(
-        string username,
-        ClientConnection connection,
+    public async Task<IReadOnlyList<string>> GetGroupMembersAsync(
+        string groupName,
         CancellationToken cancellationToken)
     {
-        if (!_offlineMessages.TryGetValue(username, out var queue))
-            return;
+        var group = await groupRepository.GetByNameAsync(groupName, cancellationToken);
+        if (group is null)
+            return Array.Empty<string>();
 
-        while (queue.TryDequeue(out var offlineMsg))
-        {
-            await connection.SendTextAsync(offlineMsg, cancellationToken);
-        }
-
-        if (queue.IsEmpty)
-            _offlineMessages.TryRemove(username, out _);
-    }
-
-    private void EnqueueOfflineMessage(ConcurrentQueue<string> queue, string message)
-    {
-        queue.Enqueue(message);
-
-        while (queue.Count > _options.MaxOfflineMessagesPerUser && queue.TryDequeue(out _))
-        {
-        }
-    }
-
-    private void RemoveUserFromAllGroups(string username)
-    {
-        foreach (var (groupName, members) in _groups)
-        {
-            members.TryRemove(username, out _);
-
-            if (members.IsEmpty)
-                _groups.TryRemove(groupName, out _);
-        }
+        return await groupRepository.GetMemberUsernamesAsync(group.Id, cancellationToken);
     }
 }

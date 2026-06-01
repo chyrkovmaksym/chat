@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ParallelChatServer.Application.Auth;
+using ParallelChatServer.Application.Messaging;
+using ParallelChatServer.Application.Persistence;
 using ParallelChatServer.Configuration;
 using ParallelChatServer.Domain.Entities;
 using ParallelChatServer.Infrastructure.Persistence;
@@ -30,7 +32,12 @@ public static class AuthServiceCollectionExtensions
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<IAuthService, AuthService>();
-        services.AddSingleton<IWebSocketAuthService, WebSocketAuthService>();
+        services.AddScoped<IUserLookup, UserLookup>();
+        services.AddScoped<IMessageRepository, MessageRepository>();
+        services.AddScoped<IGroupRepository, GroupRepository>();
+        services.AddScoped<IEventLogService, EventLogService>();
+        services.AddScoped<IMessageDeliveryService, MessageDeliveryService>();
+        services.AddScoped<IWebSocketAuthService, WebSocketAuthService>();
 
         var jwtOptions = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
             ?? new JwtOptions();

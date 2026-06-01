@@ -10,4 +10,5 @@ public static class ChatActions
     public const string ListUsers = "list_users";
     public const string ListGroups = "list_groups";
     public const string Ping = "ping";
+    public const string MessageAck = "message_ack";
 }

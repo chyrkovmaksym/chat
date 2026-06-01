@@ -9,11 +9,10 @@ public sealed class ListGroupsMessageHandler(IChatService chatService) : Authent
 
     public override async Task HandleAsync(MessageContext context)
     {
-        var username = await RequireUsernameAsync(context);
-        if (username is null)
+        if (await RequireUsernameAsync(context) is null || context.Session.UserId is not { } userId)
             return;
 
-        var groups = chatService.GetGroupsForUser(username);
+        var groups = await chatService.GetGroupsForUserAsync(userId, context.CancellationToken);
         await context.Connection.SendEventAsync(
             context.RequestId,
             ServerEvents.GroupsList,

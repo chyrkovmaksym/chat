@@ -7,40 +7,46 @@ public interface IChatService
     bool IsValidUsername(string? username, out string? normalized);
 
     Task<string?> ConnectUserAsync(
+        Guid userId,
         string username,
         ClientConnection connection,
         CancellationToken cancellationToken);
 
     Task SendPrivateMessageAsync(
-        string sender,
+        Guid senderId,
+        string senderUsername,
         string target,
         string message,
         CancellationToken cancellationToken);
 
     Task JoinGroupAsync(
+        Guid userId,
         string username,
         string groupName,
         CancellationToken cancellationToken);
 
     Task LeaveGroupAsync(
+        Guid userId,
         string username,
         string groupName,
         CancellationToken cancellationToken);
 
     Task SendGroupMessageAsync(
-        string sender,
+        Guid senderId,
+        string senderUsername,
         string groupName,
         string message,
         CancellationToken cancellationToken);
 
     Task DisconnectUserAsync(
         string username,
+        Guid? userId,
         ClientConnection connection,
         CancellationToken cancellationToken);
 
     IReadOnlyList<string> GetOnlineUsernames();
 
-    IReadOnlyList<string> GetGroupsForUser(string username);
+    Task<IReadOnlyList<string>> GetGroupsForUserAsync(Guid userId, CancellationToken cancellationToken);
 
-    IReadOnlyList<string> GetGroupMembers(string groupName);
+    Task<IReadOnlyList<string>> GetGroupMembersAsync(string groupName, CancellationToken cancellationToken);
 }

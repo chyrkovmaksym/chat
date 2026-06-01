@@ -8,11 +8,7 @@ public static class WebSocketEndpointExtensions
 {
     public static void MapChatWebSocket(this WebApplication app)
     {
-        app.Map("/ws", async (
-            HttpContext context,
-            WebSocketSessionLoop sessionLoop,
-            IJwtTokenService jwtTokenService,
-            IWebSocketAuthService webSocketAuthService) =>
+        app.Map("/ws", async (HttpContext context, IServiceScopeFactory scopeFactory) =>
         {
             if (!context.WebSockets.IsWebSocketRequest)
             {
@@ -23,6 +19,11 @@ public static class WebSocketEndpointExtensions
             var webSocket = await context.WebSockets.AcceptWebSocketAsync();
             await using var connection = new ClientConnection(webSocket);
             var session = new ClientSession();
+
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var jwtTokenService = scope.ServiceProvider.GetRequiredService<IJwtTokenService>();
+            var webSocketAuthService = scope.ServiceProvider.GetRequiredService<IWebSocketAuthService>();
+            var sessionLoop = scope.ServiceProvider.GetRequiredService<WebSocketSessionLoop>();
 
             var accessToken = context.Request.Query["access_token"].FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(accessToken) &&

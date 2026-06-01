@@ -73,6 +73,7 @@ Password minimum length: `Auth:MinPasswordLength` (default 8). Usernames: same r
 | `group_message` | yes | `group`, `message` |
 | `list_users` | yes | `{}` |
 | `list_groups` | yes | `{}` |
+| `message_ack` | yes | `messageId` (UUID) |
 | `ping` | no | `{}` |
 
 Successful commands respond with `type: ack` and echo `requestId` when provided. `private_message` and `group_message` also send `ack` to the sender after delivery is attempted.
@@ -100,6 +101,7 @@ Private:
   "type": "message",
   "requestId": null,
   "payload": {
+    "messageId": "550e8400-e29b-41d4-a716-446655440000",
     "kind": "private",
     "from": "alice",
     "to": "bob",
@@ -114,6 +116,7 @@ Group (sender does not receive echo):
 ```json
 {
   "payload": {
+    "messageId": "550e8400-e29b-41d4-a716-446655440001",
     "kind": "group",
     "group": "general",
     "from": "alice",
@@ -123,7 +126,11 @@ Group (sender does not receive echo):
 }
 ```
 
-Offline private messages are queued as serialized `message` envelopes and flushed on reconnect.
+Every chat payload includes `messageId` (UUID). After a private message, send `message_ack` with that id.
+
+## Persistence and delivery (Phase C)
+
+Private messages: PostgreSQL with `Pending` → `Sent` → `Delivered`. Group membership survives restart/disconnect. Group messages: stored; live push to online members only. Audit log in `AuditEvents`.
 
 ## Examples
 
@@ -139,6 +146,10 @@ Private message:
 {"v":2,"action":"private_message","payload":{"target":"bob","message":"hi"}}
 ```
 
+```json
+{"v":2,"action":"message_ack","payload":{"messageId":"550e8400-e29b-41d4-a716-446655440000"}}
+```
+
 ## Manual smoke checklist
 
 Prerequisites: `docker compose up -d db` (PostgreSQL on host port **5433** to avoid conflict with a local Postgres on 5432), `dotnet run` (Development profile for JWT key).
@@ -152,3 +163,7 @@ Prerequisites: `docker compose up -d db` (PostgreSQL on host port **5433** to av
 7. `join_group` / `leave_group` — group events
 8. `ping` with `requestId` → `ack` with same id
 9. Disconnect → other clients receive `user.offline`
+10. Alice sends private to offline Bob → `ChatMessages` row with `Pending`
+11. Bob connects → receives message → `message_ack` → status `Delivered`
+12. `join_group` → restart `dotnet run` → Bob `list_groups` still lists the group
+13. Alice disconnects → she remains a group member in DB (`GroupMembers`)

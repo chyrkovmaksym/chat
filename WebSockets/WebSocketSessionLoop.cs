@@ -76,6 +76,7 @@ public sealed class WebSocketSessionLoop(
             {
                 await chatService.DisconnectUserAsync(
                     session.Username,
+                    session.UserId,
                     connection,
                     CancellationToken.None);
             }

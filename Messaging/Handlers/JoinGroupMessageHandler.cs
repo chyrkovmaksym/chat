@@ -10,7 +10,7 @@ public sealed class JoinGroupMessageHandler(IChatService chatService) : Authenti
     public override async Task HandleAsync(MessageContext context)
     {
         var username = await RequireUsernameAsync(context);
-        if (username is null)
+        if (username is null || context.Session.UserId is not { } userId)
             return;
 
         if (!JsonPayloadReader.TryGetRequiredString(context.Payload, "group", out var groupName))
@@ -22,7 +22,7 @@ public sealed class JoinGroupMessageHandler(IChatService chatService) : Authenti
             return;
         }
 
-        await chatService.JoinGroupAsync(username, groupName, context.CancellationToken);
+        await chatService.JoinGroupAsync(userId, username, groupName, context.CancellationToken);
 
         await context.Connection.SendAckAsync(
             context.RequestId,

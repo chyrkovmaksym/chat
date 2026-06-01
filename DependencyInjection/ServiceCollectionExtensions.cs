@@ -16,18 +16,19 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IConnectionRegistry, ConnectionRegistry>();
         services.AddSingleton<IPresenceNotifier, PresenceNotifier>();
-        services.AddSingleton<IChatService, ChatService>();
-        services.AddSingleton<WebSocketSessionLoop>();
-        services.AddSingleton<MessageDispatcher>();
+        services.AddScoped<IChatService, ChatService>();
+        services.AddScoped<WebSocketSessionLoop>();
+        services.AddScoped<MessageDispatcher>();
 
-        services.AddSingleton<IMessageHandler, AuthenticateMessageHandler>();
-        services.AddSingleton<IMessageHandler, PrivateMessageHandler>();
-        services.AddSingleton<IMessageHandler, JoinGroupMessageHandler>();
-        services.AddSingleton<IMessageHandler, LeaveGroupMessageHandler>();
-        services.AddSingleton<IMessageHandler, GroupMessageHandler>();
-        services.AddSingleton<IMessageHandler, ListUsersMessageHandler>();
-        services.AddSingleton<IMessageHandler, ListGroupsMessageHandler>();
-        services.AddSingleton<IMessageHandler, PingMessageHandler>();
+        services.AddScoped<IMessageHandler, AuthenticateMessageHandler>();
+        services.AddScoped<IMessageHandler, PrivateMessageHandler>();
+        services.AddScoped<IMessageHandler, JoinGroupMessageHandler>();
+        services.AddScoped<IMessageHandler, LeaveGroupMessageHandler>();
+        services.AddScoped<IMessageHandler, GroupMessageHandler>();
+        services.AddScoped<IMessageHandler, ListUsersMessageHandler>();
+        services.AddScoped<IMessageHandler, ListGroupsMessageHandler>();
+        services.AddScoped<IMessageHandler, PingMessageHandler>();
+        services.AddScoped<IMessageHandler, MessageAckHandler>();
 
         return services;
     }

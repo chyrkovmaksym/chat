@@ -12,4 +12,8 @@ internal static class HttpContextUserExtensions
 
         return Guid.TryParse(claim, out var userId) ? userId : null;
     }
+
+    public static string? GetUsername(this ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.Name)
+        ?? user.FindFirstValue(JwtRegisteredClaimNames.UniqueName);
 }

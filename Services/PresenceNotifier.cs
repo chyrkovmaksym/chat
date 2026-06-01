@@ -58,6 +58,25 @@ public sealed class PresenceNotifier(
             tasks.Count);
     }
 
+    public async Task SendEventToUsersAsync(
+        IEnumerable<string> usernames,
+        string eventName,
+        object data,
+        string? requestId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var tasks = new List<Task>();
+        foreach (var username in usernames.Distinct(StringComparer.Ordinal))
+        {
+            if (!registry.TryGetConnection(username, out var connection))
+                continue;
+
+            tasks.Add(SendSafeAsync(connection, eventName, data, requestId, cancellationToken));
+        }
+
+        await Task.WhenAll(tasks);
+    }
+
     private static async Task SendSafeAsync(
         ClientConnection connection,
         string eventName,

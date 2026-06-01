@@ -21,6 +21,9 @@ public sealed class ContentTypeParser : IContentTypeParser
             case "text/markdown":
                 parsed = MessageContentType.TextMarkdown;
                 return true;
+            case "text/system":
+                error = "System messages cannot be sent by clients";
+                return false;
             default:
                 error = $"Unsupported contentType: {contentType}";
                 return false;
@@ -31,6 +34,7 @@ public sealed class ContentTypeParser : IContentTypeParser
         contentType switch
         {
             MessageContentType.TextMarkdown => "text/markdown",
+            MessageContentType.System => "text/plain",
             _ => "text/plain"
         };
 }

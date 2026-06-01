@@ -11,6 +11,7 @@ public sealed class ChatMessage
     public required string Content { get; set; }
     public MessageContentType ContentType { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime? EditedAt { get; set; }
     public DeliveryStatus DeliveryStatus { get; set; }
 
     public User Sender { get; set; } = null!;

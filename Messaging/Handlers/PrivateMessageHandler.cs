@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Options;
+using ParallelChatServer.Application.Auth;
 using ParallelChatServer.Application.Messaging;
+using ParallelChatServer.Application.Persistence;
 using ParallelChatServer.Configuration;
 using ParallelChatServer.Protocol;
 using ParallelChatServer.Services;
@@ -8,6 +10,8 @@ namespace ParallelChatServer.Messaging.Handlers;
 
 public sealed class PrivateMessageHandler(
     IChatService chatService,
+    IUserLookup userLookup,
+    IUsernameValidator usernameValidator,
     IContentTypeParser contentTypeParser,
     IOptions<ChatOptions> chatOptions) : AuthenticatedMessageHandler
 {
@@ -19,15 +23,48 @@ public sealed class PrivateMessageHandler(
         if (sender is null || context.Session.UserId is not { } senderId)
             return;
 
-        if (!JsonPayloadReader.TryGetRequiredStrings(
-                context.Payload,
-                "target",
-                "message",
-                out var target,
-                out var message))
+        if (!JsonPayloadReader.TryGetRequiredString(context.Payload, "message", out var message))
         {
             await context.Connection.SendErrorAsync(
-                "Missing target or message",
+                "Missing message",
+                context.CancellationToken,
+                context.RequestId);
+            return;
+        }
+
+        string? targetUsername = null;
+        if (JsonPayloadReader.TryGetOptionalGuid(context.Payload, "targetUserId", out var targetUserId) &&
+            targetUserId is { } peerId)
+        {
+            var peer = await userLookup.GetByIdAsync(peerId, context.CancellationToken);
+            if (peer is null)
+            {
+                await context.Connection.SendErrorAsync(
+                    "Target user not found",
+                    context.CancellationToken,
+                    context.RequestId);
+                return;
+            }
+
+            targetUsername = peer.Username;
+        }
+        else if (JsonPayloadReader.TryGetRequiredString(context.Payload, "target", out var target))
+        {
+            if (!usernameValidator.IsValid(target, out var normalizedTarget))
+            {
+                await context.Connection.SendErrorAsync(
+                    "Invalid target username",
+                    context.CancellationToken,
+                    context.RequestId);
+                return;
+            }
+
+            targetUsername = normalizedTarget!;
+        }
+        else
+        {
+            await context.Connection.SendErrorAsync(
+                "Missing targetUserId or target",
                 context.CancellationToken,
                 context.RequestId);
             return;
@@ -43,12 +80,13 @@ public sealed class PrivateMessageHandler(
         if (sendOptions is null)
             return;
 
+        Guid messageId;
         try
         {
-            await chatService.SendPrivateMessageAsync(
+            messageId = await chatService.SendPrivateMessageAsync(
                 senderId,
                 sender,
-                target,
+                targetUsername,
                 message,
                 sendOptions,
                 context.CancellationToken);
@@ -64,7 +102,7 @@ public sealed class PrivateMessageHandler(
 
         await context.Connection.SendAckAsync(
             context.RequestId,
-            new { target },
+            new { target = targetUsername, messageId },
             context.CancellationToken);
     }
 }

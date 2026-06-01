@@ -63,7 +63,7 @@ public static class FileEndpoints
         if (userId is null)
             return Results.Unauthorized();
 
-        if (!await fileStorage.IsOwnedByUserAsync(fileId, userId.Value, cancellationToken))
+        if (!await fileStorage.CanUserAccessFileAsync(fileId, userId.Value, cancellationToken))
             return Results.NotFound();
 
         var result = await fileStorage.OpenReadAsync(fileId, cancellationToken);

@@ -18,10 +18,11 @@ public sealed class MessageDeliveryService(
     IUserLookup userLookup,
     IFileStorageService fileStorage,
     IConnectionRegistry registry,
+    IPrivateDeliveryLock privateDeliveryLock,
     IEventLogService eventLog,
     ILogger<MessageDeliveryService> logger) : IMessageDeliveryService
 {
-    public async Task SendPrivateMessageAsync(
+    public async Task<Guid> SendPrivateMessageAsync(
         Guid senderId,
         string senderUsername,
         string targetUsername,
@@ -33,7 +34,7 @@ public sealed class MessageDeliveryService(
         if (target is null)
         {
             logger.LogWarning("Private message target not found: {Target}", targetUsername);
-            return;
+            throw new InvalidOperationException($"User '{targetUsername}' not found.");
         }
 
         var attachmentFiles = await ResolveAttachmentsAsync(
@@ -58,11 +59,6 @@ public sealed class MessageDeliveryService(
         if (attachmentFiles.Count > 0)
             await attachmentRepository.AddAttachmentsAsync(entity.Id, attachmentFiles.Select(f => f.Id), cancellationToken);
 
-        await messageRepository.TrimPendingOverflowAsync(
-            target.Id,
-            options.Value.MaxOfflineMessagesPerUser,
-            cancellationToken);
-
         await eventLog.LogAsync(
             AuditEventTypes.MessageSent,
             senderId,
@@ -76,22 +72,49 @@ public sealed class MessageDeliveryService(
             },
             cancellationToken);
 
-        if (registry.TryGetConnection(targetUsername, out var connection))
+        await using (await privateDeliveryLock.AcquireAsync(target.Id, cancellationToken))
         {
-            await PushPrivateMessageAsync(
-                entity,
-                targetUsername,
-                senderUsername,
-                message,
-                sentAt,
-                sendOptions.ContentType,
-                attachmentFiles,
-                connection,
+            var dropped = await messageRepository.TrimPendingOverflowAsync(
+                target.Id,
+                options.Value.MaxOfflineMessagesPerUser,
                 cancellationToken);
+
+            if (dropped.Count > 0)
+            {
+                await eventLog.LogAsync(
+                    AuditEventTypes.MessageDropped,
+                    senderId,
+                    new
+                    {
+                        targetUserId = target.Id,
+                        target = targetUsername,
+                        count = dropped.Count,
+                        messageIds = dropped
+                    },
+                    cancellationToken);
+            }
+
+            if (registry.TryGetConnection(target.Username, out var connection))
+            {
+                await PushPrivateMessageAsync(
+                    entity,
+                    target.Id,
+                    target.Username,
+                    senderId,
+                    senderUsername,
+                    message,
+                    sentAt,
+                    sendOptions.ContentType,
+                    attachmentFiles,
+                    connection,
+                    cancellationToken);
+            }
         }
+
+        return entity.Id;
     }
 
-    public async Task SendGroupMessageAsync(
+    public async Task<Guid> SendGroupMessageAsync(
         Guid senderId,
         string senderUsername,
         string groupName,
@@ -101,10 +124,10 @@ public sealed class MessageDeliveryService(
     {
         var group = await groupRepository.GetByNameAsync(groupName, cancellationToken);
         if (group is null)
-            return;
+            throw new InvalidOperationException($"Group '{groupName}' not found.");
 
         if (!await groupRepository.IsMemberAsync(group.Id, senderId, cancellationToken))
-            return;
+            throw new InvalidOperationException($"You are not a member of group '{groupName}'.");
 
         var attachmentFiles = await ResolveAttachmentsAsync(
             senderId,
@@ -144,7 +167,9 @@ public sealed class MessageDeliveryService(
         var attachmentPayload = BuildAttachmentPayloads(attachmentFiles);
         var payload = ChatMessagePayloads.Group(
             group.Name,
+            group.Id,
             senderUsername,
+            senderId,
             message,
             sentAt,
             entity.Id,
@@ -165,6 +190,51 @@ public sealed class MessageDeliveryService(
         }
 
         await Task.WhenAll(tasks);
+
+        return entity.Id;
+    }
+
+    public async Task<Guid> PostGroupSystemMessageAsync(
+        Guid groupId,
+        string groupName,
+        Guid actorUserId,
+        string text,
+        CancellationToken cancellationToken = default)
+    {
+        var sentAt = DateTimeOffset.UtcNow;
+        var entity = new ChatMessage
+        {
+            Id = Guid.NewGuid(),
+            SenderId = actorUserId,
+            GroupId = groupId,
+            Content = text,
+            ContentType = MessageContentType.System,
+            CreatedAt = sentAt.UtcDateTime,
+            DeliveryStatus = DeliveryStatus.Delivered
+        };
+
+        await messageRepository.SaveAsync(entity, cancellationToken);
+
+        var payload = ChatMessagePayloads.GroupSystem(
+            groupName,
+            groupId,
+            text,
+            sentAt,
+            entity.Id);
+
+        var members = await groupRepository.GetMemberUsernamesAsync(groupId, cancellationToken);
+        var tasks = new List<Task>();
+        foreach (var member in members)
+        {
+            if (!registry.TryGetConnection(member, out var connection))
+                continue;
+
+            tasks.Add(connection.SendMessageAsync(payload, cancellationToken));
+        }
+
+        await Task.WhenAll(tasks);
+
+        return entity.Id;
     }
 
     public async Task FlushPendingAsync(
@@ -173,43 +243,54 @@ public sealed class MessageDeliveryService(
         ClientConnection connection,
         CancellationToken cancellationToken = default)
     {
-        var pending = await messageRepository.GetPendingForUserAsync(
-            userId,
-            options.Value.MaxOfflineMessagesPerUser,
-            cancellationToken);
-
-        if (pending.Count == 0)
-            return;
-
-        var messageIds = pending.Select(m => m.Id).ToList();
-        var allAttachments = await attachmentRepository.GetForMessagesAsync(messageIds, cancellationToken);
-        var attachmentsByMessage = allAttachments
-            .GroupBy(a => a.MessageId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        var sentIds = new List<Guid>();
-        foreach (var msg in pending)
+        await using (await privateDeliveryLock.AcquireAsync(userId, cancellationToken))
         {
-            var senderName = msg.Sender.Username;
-            var sentAt = new DateTimeOffset(msg.CreatedAt, TimeSpan.Zero);
-            attachmentsByMessage.TryGetValue(msg.Id, out var attachments);
-            var attachmentPayload = BuildAttachmentPayloads(attachments ?? []);
+            var pending = await messageRepository.GetPendingForUserAsync(
+                userId,
+                options.Value.MaxOfflineMessagesPerUser,
+                cancellationToken);
 
-            var payload = ChatMessagePayloads.Private(
-                senderName,
-                username,
-                msg.Content,
-                sentAt,
-                msg.Id,
-                msg.ContentType,
-                attachmentPayload);
+            if (pending.Count == 0)
+                return;
 
-            await connection.SendMessageAsync(payload, cancellationToken);
-            sentIds.Add(msg.Id);
+            var messageIds = pending.Select(m => m.Id).ToList();
+            var allAttachments = await attachmentRepository.GetForMessagesAsync(messageIds, cancellationToken);
+            var attachmentsByMessage = allAttachments
+                .GroupBy(a => a.MessageId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var sentIds = new List<Guid>();
+            foreach (var msg in pending)
+            {
+                var senderName = msg.Sender.Username;
+                var sentAt = new DateTimeOffset(msg.CreatedAt, TimeSpan.Zero);
+                attachmentsByMessage.TryGetValue(msg.Id, out var attachments);
+                var attachmentPayload = BuildAttachmentPayloads(attachments ?? []);
+
+                var payload = ChatMessagePayloads.Private(
+                    senderName,
+                    msg.SenderId,
+                    username,
+                    userId,
+                    msg.Content,
+                    sentAt,
+                    msg.Id,
+                    msg.ContentType,
+                    attachmentPayload);
+
+                if (await connection.SendMessageAsync(payload, cancellationToken))
+                    sentIds.Add(msg.Id);
+            }
+
+            if (sentIds.Count > 0)
+            {
+                await messageRepository.MarkSentAsync(sentIds, cancellationToken);
+                logger.LogInformation(
+                    "Flushed {Count} pending messages for {Username}",
+                    sentIds.Count,
+                    username);
+            }
         }
-
-        await messageRepository.MarkSentAsync(sentIds, cancellationToken);
-        logger.LogInformation("Flushed {Count} pending messages for {Username}", sentIds.Count, username);
     }
 
     public async Task<bool> AcknowledgeMessageAsync(
@@ -217,17 +298,20 @@ public sealed class MessageDeliveryService(
         Guid userId,
         CancellationToken cancellationToken = default)
     {
-        var updated = await messageRepository.MarkDeliveredAsync(messageId, userId, cancellationToken);
-        if (!updated)
-            return false;
+        if (await messageRepository.MarkDeliveredAsync(messageId, userId, cancellationToken))
+        {
+            await eventLog.LogAsync(
+                AuditEventTypes.MessageDelivered,
+                userId,
+                new { messageId },
+                cancellationToken);
+            return true;
+        }
 
-        await eventLog.LogAsync(
-            AuditEventTypes.MessageDelivered,
+        return await messageRepository.IsDeliveredToUserAsync(
+            messageId,
             userId,
-            new { messageId },
             cancellationToken);
-
-        return true;
     }
 
     private async Task<IReadOnlyList<StoredFile>> ResolveAttachmentsAsync(
@@ -256,7 +340,9 @@ public sealed class MessageDeliveryService(
 
     private async Task PushPrivateMessageAsync(
         ChatMessage entity,
+        Guid targetUserId,
         string targetUsername,
+        Guid senderId,
         string senderUsername,
         string message,
         DateTimeOffset sentAt,
@@ -267,14 +353,16 @@ public sealed class MessageDeliveryService(
     {
         var payload = ChatMessagePayloads.Private(
             senderUsername,
+            senderId,
             targetUsername,
+            targetUserId,
             message,
             sentAt,
             entity.Id,
             contentType,
             BuildAttachmentPayloads(attachmentFiles));
 
-        await connection.SendMessageAsync(payload, cancellationToken);
-        await messageRepository.MarkSentAsync([entity.Id], cancellationToken);
+        if (await connection.SendMessageAsync(payload, cancellationToken))
+            await messageRepository.MarkSentAsync([entity.Id], cancellationToken);
     }
 }

@@ -91,6 +91,25 @@ public sealed class LocalFileStorageService(
         CancellationToken cancellationToken = default) =>
         db.StoredFiles.AnyAsync(f => f.Id == fileId && f.OwnerUserId == userId, cancellationToken);
 
+    public Task<bool> CanUserAccessFileAsync(
+        Guid fileId,
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        db.StoredFiles.AnyAsync(
+            f =>
+                f.Id == fileId &&
+                (f.OwnerUserId == userId ||
+                 db.MessageAttachments.Any(a =>
+                     a.StoredFileId == fileId &&
+                     db.ChatMessages.Any(m =>
+                         m.Id == a.MessageId &&
+                         (m.SenderId == userId ||
+                          m.TargetUserId == userId ||
+                          (m.GroupId != null &&
+                           db.GroupMembers.Any(gm =>
+                               gm.GroupId == m.GroupId && gm.UserId == userId)))))),
+            cancellationToken);
+
     public async Task<IReadOnlyList<StoredFile>> GetByIdsForUserAsync(
         IEnumerable<Guid> fileIds,
         Guid userId,
@@ -104,6 +123,56 @@ public sealed class LocalFileStorageService(
             .AsNoTracking()
             .Where(f => ids.Contains(f.Id) && f.OwnerUserId == userId)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task DeleteUnreferencedAsync(
+        IEnumerable<Guid> candidateFileIds,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = candidateFileIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return;
+
+        var stillReferenced = await db.MessageAttachments
+            .Where(a => ids.Contains(a.StoredFileId))
+            .Select(a => a.StoredFileId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var referencedSet = stillReferenced.ToHashSet();
+        var toDelete = ids.Where(id => !referencedSet.Contains(id)).ToList();
+        if (toDelete.Count == 0)
+            return;
+
+        var files = await db.StoredFiles
+            .Where(f => toDelete.Contains(f.Id))
+            .ToListAsync(cancellationToken);
+
+        foreach (var file in files)
+        {
+            var fullPath = GetFullPath(file.StorageKey);
+            if (File.Exists(fullPath))
+            {
+                try
+                {
+                    File.Delete(fullPath);
+                }
+                catch (IOException ex)
+                {
+                    logger.LogWarning(ex, "Could not delete file on disk {Path}", fullPath);
+                }
+            }
+            else
+            {
+                logger.LogWarning("Stored file missing on disk {FileId} at {Path}", file.Id, fullPath);
+            }
+        }
+
+        await db.StoredFiles
+            .Where(f => toDelete.Contains(f.Id))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        logger.LogInformation("Deleted {Count} unreferenced stored file(s)", files.Count);
     }
 
     private void ValidateUpload(string fileName, string contentType, long size)

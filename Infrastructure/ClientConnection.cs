@@ -15,42 +15,47 @@ public sealed class ClientConnection : IAsyncDisposable
         Socket = socket;
     }
 
-    public Task SendEnvelopeAsync(
+    public Task<bool> SendEnvelopeAsync(
         string type,
         string? requestId,
         object payload,
         CancellationToken cancellationToken = default) =>
         SendTextAsync(ServerMessageFactory.Serialize(type, requestId, payload), cancellationToken);
 
-    public Task SendAckAsync(string? requestId, object payload, CancellationToken cancellationToken = default) =>
+    public Task<bool> SendAckAsync(
+        string? requestId,
+        object payload,
+        CancellationToken cancellationToken = default) =>
         SendTextAsync(ServerMessageFactory.CreateAck(requestId, payload), cancellationToken);
 
-    public Task SendEventAsync(
+    public Task<bool> SendEventAsync(
         string? requestId,
         string name,
         object data,
         CancellationToken cancellationToken = default) =>
         SendTextAsync(ServerMessageFactory.CreateEvent(requestId, name, data), cancellationToken);
 
-    public Task SendMessageAsync(object payload, CancellationToken cancellationToken = default) =>
+    public Task<bool> SendMessageAsync(
+        object payload,
+        CancellationToken cancellationToken = default) =>
         SendTextAsync(ServerMessageFactory.CreateMessage(payload), cancellationToken);
 
-    public Task SendErrorAsync(
+    public Task<bool> SendErrorAsync(
         string message,
         CancellationToken cancellationToken = default,
         string? requestId = null) =>
         SendTextAsync(ServerMessageFactory.CreateError(requestId, message), cancellationToken);
 
-    public async Task SendTextAsync(string message, CancellationToken cancellationToken = default)
+    public async Task<bool> SendTextAsync(string message, CancellationToken cancellationToken = default)
     {
         if (Socket.State != WebSocketState.Open)
-            return;
+            return false;
 
         await _sendLock.WaitAsync(cancellationToken);
         try
         {
             if (Socket.State != WebSocketState.Open)
-                return;
+                return false;
 
             var bytes = Encoding.UTF8.GetBytes(message);
             await Socket.SendAsync(
@@ -58,6 +63,7 @@ public sealed class ClientConnection : IAsyncDisposable
                 WebSocketMessageType.Text,
                 endOfMessage: true,
                 cancellationToken);
+            return true;
         }
         finally
         {
@@ -70,9 +76,20 @@ public sealed class ClientConnection : IAsyncDisposable
         string description,
         CancellationToken cancellationToken = default)
     {
-        if (Socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+        if (Socket.State is not WebSocketState.Open and not WebSocketState.CloseReceived)
+            return;
+
+        try
         {
             await Socket.CloseAsync(status, description, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (WebSocketException)
+        {
+            // Peer may have already closed without a handshake (reload, tab close).
         }
     }
 

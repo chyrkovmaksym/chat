@@ -48,6 +48,11 @@ publish/
 ## File storage
 /storage/
 
+## Node / React client
+client/node_modules/
+client/dist/
+client/.env
+
 ## Misc
 *.log
 *.cache

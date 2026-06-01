@@ -62,12 +62,17 @@ namespace ParallelChatServer.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("CreatorUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatorUserId");
 
                     b.HasIndex("Name")
                         .IsUnique();
@@ -94,6 +99,9 @@ namespace ParallelChatServer.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("DeliveryStatus")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("EditedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("GroupId")
                         .HasColumnType("uuid");
@@ -258,6 +266,17 @@ namespace ParallelChatServer.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ParallelChatServer.Domain.Entities.ChatGroup", b =>
+                {
+                    b.HasOne("ParallelChatServer.Domain.Entities.User", "Creator")
+                        .WithMany()
+                        .HasForeignKey("CreatorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Creator");
                 });
 
             modelBuilder.Entity("ParallelChatServer.Domain.Entities.ChatMessage", b =>

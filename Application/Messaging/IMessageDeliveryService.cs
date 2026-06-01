@@ -4,7 +4,7 @@ namespace ParallelChatServer.Application.Messaging;
 
 public interface IMessageDeliveryService
 {
-    Task SendPrivateMessageAsync(
+    Task<Guid> SendPrivateMessageAsync(
         Guid senderId,
         string senderUsername,
         string targetUsername,
@@ -12,12 +12,19 @@ public interface IMessageDeliveryService
         MessageSendOptions options,
         CancellationToken cancellationToken = default);
 
-    Task SendGroupMessageAsync(
+    Task<Guid> SendGroupMessageAsync(
         Guid senderId,
         string senderUsername,
         string groupName,
         string message,
         MessageSendOptions options,
+        CancellationToken cancellationToken = default);
+
+    Task<Guid> PostGroupSystemMessageAsync(
+        Guid groupId,
+        string groupName,
+        Guid actorUserId,
+        string text,
         CancellationToken cancellationToken = default);
 
     Task FlushPendingAsync(

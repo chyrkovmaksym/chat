@@ -69,6 +69,30 @@ public static class JsonPayloadReader
         return true;
     }
 
+    public static bool TryGetOptionalGuid(JsonElement payload, string name, out Guid? value)
+    {
+        value = null;
+
+        if (!payload.TryGetProperty(name, out var element))
+            return true;
+
+        if (element.ValueKind == JsonValueKind.Null)
+            return true;
+
+        if (element.ValueKind != JsonValueKind.String)
+            return false;
+
+        var text = element.GetString();
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        if (!Guid.TryParse(text, out var id))
+            return false;
+
+        value = id;
+        return true;
+    }
+
     public static bool TryGetGuidArray(JsonElement payload, string name, out IReadOnlyList<Guid> values)
     {
         values = Array.Empty<Guid>();

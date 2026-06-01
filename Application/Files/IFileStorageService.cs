@@ -23,8 +23,17 @@ public interface IFileStorageService
         Guid userId,
         CancellationToken cancellationToken = default);
 
+    Task<bool> CanUserAccessFileAsync(
+        Guid fileId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<StoredFile>> GetByIdsForUserAsync(
         IEnumerable<Guid> fileIds,
         Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteUnreferencedAsync(
+        IEnumerable<Guid> candidateFileIds,
         CancellationToken cancellationToken = default);
 }

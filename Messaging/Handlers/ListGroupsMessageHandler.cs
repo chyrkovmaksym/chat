@@ -13,10 +13,12 @@ public sealed class ListGroupsMessageHandler(IChatService chatService) : Authent
             return;
 
         var groups = await chatService.GetGroupsForUserAsync(userId, context.CancellationToken);
+        var payload = groups.Select(g => new { id = g.Id, name = g.Name, isOwner = g.IsOwner }).ToList();
+
         await context.Connection.SendEventAsync(
             context.RequestId,
             ServerEvents.GroupsList,
-            new { groups },
+            new { groups = payload },
             context.CancellationToken);
     }
 }

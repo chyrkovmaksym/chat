@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using ParallelChatServer.Application.Auth;
 using ParallelChatServer.Application.Messaging;
 using ParallelChatServer.Application.Persistence;
+using ParallelChatServer.Domain.Entities;
 using ParallelChatServer.Infrastructure;
 using ParallelChatServer.Protocol;
 
@@ -10,9 +11,12 @@ namespace ParallelChatServer.Services;
 public sealed class ChatService(
     IUsernameValidator usernameValidator,
     IConnectionRegistry registry,
+    IPresenceGraceService presenceGrace,
     IPresenceNotifier presence,
     IMessageDeliveryService delivery,
     IGroupRepository groupRepository,
+    IMessageRepository messageRepository,
+    IUserLookup userLookup,
     IEventLogService eventLog,
     ILogger<ChatService> logger) : IChatService
 {
@@ -29,11 +33,23 @@ public sealed class ChatService(
 
         if (replaced is not null)
         {
-            await replaced.CloseAsync(
-                WebSocketCloseStatus.NormalClosure,
-                "Replaced by new connection",
-                cancellationToken);
+            try
+            {
+                await replaced.CloseAsync(
+                    WebSocketCloseStatus.NormalClosure,
+                    "Replaced by new connection",
+                    cancellationToken);
+            }
+            catch (WebSocketException ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Could not gracefully close replaced connection for {Username}",
+                    username);
+            }
         }
+
+        presenceGrace.CancelPendingOffline(username);
 
         logger.LogInformation("User connected: {Username}", username);
 
@@ -41,9 +57,11 @@ public sealed class ChatService(
 
         await presence.BroadcastEventAsync(
             ServerEvents.UserOnline,
-            new { username },
+            new { username, userId },
             exclude: connection,
             cancellationToken: cancellationToken);
+
+        await BroadcastOnlineUsersSnapshotAsync(cancellationToken);
 
         await eventLog.LogAsync(
             AuditEventTypes.UserConnected,
@@ -54,7 +72,7 @@ public sealed class ChatService(
         return username;
     }
 
-    public Task SendPrivateMessageAsync(
+    public Task<Guid> SendPrivateMessageAsync(
         Guid senderId,
         string senderUsername,
         string target,
@@ -63,31 +81,160 @@ public sealed class ChatService(
         CancellationToken cancellationToken) =>
         delivery.SendPrivateMessageAsync(senderId, senderUsername, target, message, options, cancellationToken);
 
-    public async Task JoinGroupAsync(
+    public Task<Guid> SendGroupMessageAsync(
+        Guid senderId,
+        string senderUsername,
+        string groupName,
+        string message,
+        MessageSendOptions options,
+        CancellationToken cancellationToken) =>
+        delivery.SendGroupMessageAsync(senderId, senderUsername, groupName, message, options, cancellationToken);
+
+    public async Task<ChatGroup> CreateGroupAsync(
         Guid userId,
         string username,
         string groupName,
         CancellationToken cancellationToken)
     {
-        var group = await groupRepository.GetOrCreateGroupAsync(groupName, cancellationToken);
-        await groupRepository.AddMemberAsync(group.Id, userId, cancellationToken);
+        var group = await groupRepository.CreateGroupAsync(groupName, userId, cancellationToken);
 
-        logger.LogInformation("{Username} joined group {GroupName}", username, group.Name);
+        logger.LogInformation("{Username} created group {GroupName}", username, group.Name);
 
         await eventLog.LogAsync(
             AuditEventTypes.GroupJoined,
             userId,
-            new { group = group.Name, username },
+            new { group = group.Name, username, created = true },
             cancellationToken);
 
         var members = await groupRepository.GetMemberUsernamesAsync(group.Id, cancellationToken);
         await presence.SendEventToGroupMembersAsync(
             group.Name,
             members,
-            ServerEvents.GroupJoined,
-            new { group = group.Name, username },
+            ServerEvents.GroupCreated,
+            new { group = group.Name, groupId = group.Id, owner = username },
             excludeUsername: null,
             cancellationToken: cancellationToken);
+
+        await NotifyGroupsListAsync(members, cancellationToken);
+
+        return group;
+    }
+
+    public async Task AddGroupMemberAsync(
+        Guid userId,
+        string username,
+        string groupName,
+        string targetUsername,
+        CancellationToken cancellationToken)
+    {
+        var group = await groupRepository.GetByNameAsync(groupName, cancellationToken)
+            ?? throw new InvalidOperationException($"Group '{groupName}' not found.");
+
+        if (!await groupRepository.IsOwnerAsync(group.Id, userId, cancellationToken))
+            throw new UnauthorizedAccessException("Only the group owner can add members.");
+
+        var target = await userLookup.GetByUsernameAsync(targetUsername, cancellationToken)
+            ?? throw new InvalidOperationException($"User '{targetUsername}' not found.");
+
+        if (!await groupRepository.AddMemberAsync(group.Id, target.Id, cancellationToken))
+            return;
+
+        await delivery.PostGroupSystemMessageAsync(
+            group.Id,
+            group.Name,
+            target.Id,
+            $"{target.Username} joined the group",
+            cancellationToken);
+
+        logger.LogInformation(
+            "{Owner} added {Target} to group {GroupName}",
+            username,
+            target.Username,
+            group.Name);
+
+        await eventLog.LogAsync(
+            AuditEventTypes.GroupJoined,
+            userId,
+            new { group = group.Name, username = target.Username, invitedBy = username },
+            cancellationToken);
+
+        var members = await groupRepository.GetMemberUsernamesAsync(group.Id, cancellationToken);
+        await presence.SendEventToGroupMembersAsync(
+            group.Name,
+            members,
+            ServerEvents.GroupMemberAdded,
+            new { group = group.Name, groupId = group.Id, username = target.Username },
+            excludeUsername: null,
+            cancellationToken: cancellationToken);
+
+        await presence.SendEventToUsersAsync(
+            [target.Username],
+            ServerEvents.GroupJoined,
+            new { group = group.Name, groupId = group.Id, username = target.Username },
+            cancellationToken: cancellationToken);
+
+        await NotifyGroupsListAsync(members.Append(target.Username).Distinct(), cancellationToken);
+    }
+
+    public async Task DeleteGroupAsync(
+        Guid userId,
+        string username,
+        string groupName,
+        CancellationToken cancellationToken)
+    {
+        var group = await groupRepository.GetByNameAsync(groupName, cancellationToken)
+            ?? throw new InvalidOperationException($"Group '{groupName}' not found.");
+
+        if (!await groupRepository.IsOwnerAsync(group.Id, userId, cancellationToken))
+            throw new UnauthorizedAccessException("Only the group owner can delete the group.");
+
+        var members = await groupRepository.GetMemberUsernamesAsync(group.Id, cancellationToken);
+        await groupRepository.DeleteGroupAsync(group.Id, cancellationToken);
+
+        logger.LogInformation("{Username} deleted group {GroupName}", username, group.Name);
+
+        await presence.SendEventToUsersAsync(
+            members,
+            ServerEvents.GroupDeleted,
+            new { group = group.Name, groupId = group.Id },
+            cancellationToken: cancellationToken);
+
+        await NotifyGroupsListAsync(members, cancellationToken);
+    }
+
+    public async Task DeletePrivateConversationAsync(
+        Guid userId,
+        string username,
+        Guid peerUserId,
+        CancellationToken cancellationToken)
+    {
+        var peer = await userLookup.GetByIdAsync(peerUserId, cancellationToken)
+            ?? throw new InvalidOperationException("Peer user not found.");
+
+        await messageRepository.DeletePrivateConversationAsync(userId, peer.Id, cancellationToken);
+
+        logger.LogInformation(
+            "{Username} deleted private conversation with {Peer}",
+            username,
+            peer.Username);
+
+        if (registry.TryGetConnection(username, out _))
+        {
+            await presence.SendEventToUsersAsync(
+                [username],
+                ServerEvents.ConversationDeleted,
+                new { kind = "private", peerUserId = peer.Id, peer = peer.Username },
+                cancellationToken: cancellationToken);
+        }
+
+        if (registry.TryGetConnection(peer.Username, out _))
+        {
+            await presence.SendEventToUsersAsync(
+                [peer.Username],
+                ServerEvents.ConversationDeleted,
+                new { kind = "private", peerUserId = userId, peer = username },
+                cancellationToken: cancellationToken);
+        }
     }
 
     public async Task LeaveGroupAsync(
@@ -99,6 +246,16 @@ public sealed class ChatService(
         var group = await groupRepository.GetByNameAsync(groupName, cancellationToken);
         if (group is null)
             return;
+
+        if (await groupRepository.IsOwnerAsync(group.Id, userId, cancellationToken))
+            throw new InvalidOperationException("Group owner cannot leave; delete the group instead.");
+
+        await delivery.PostGroupSystemMessageAsync(
+            group.Id,
+            group.Name,
+            userId,
+            $"{username} left the group",
+            cancellationToken);
 
         await groupRepository.RemoveMemberAsync(group.Id, userId, cancellationToken);
 
@@ -116,18 +273,12 @@ public sealed class ChatService(
             group.Name,
             notifyMembers,
             ServerEvents.GroupLeft,
-            new { group = group.Name, username },
+            new { group = group.Name, groupId = group.Id, username },
+            excludeUsername: null,
             cancellationToken: cancellationToken);
-    }
 
-    public Task SendGroupMessageAsync(
-        Guid senderId,
-        string senderUsername,
-        string groupName,
-        string message,
-        MessageSendOptions options,
-        CancellationToken cancellationToken) =>
-        delivery.SendGroupMessageAsync(senderId, senderUsername, groupName, message, options, cancellationToken);
+        await NotifyGroupsListAsync(notifyMembers, cancellationToken);
+    }
 
     public async Task DisconnectUserAsync(
         string username,
@@ -138,26 +289,36 @@ public sealed class ChatService(
         if (!registry.TryRemove(username, connection))
             return;
 
-        logger.LogInformation("User disconnected: {Username}", username);
+        logger.LogInformation(
+            "User disconnected: {Username} (offline grace scheduled)",
+            username);
 
-        await presence.BroadcastEventAsync(
-            ServerEvents.UserOffline,
-            new { username },
-            cancellationToken: cancellationToken);
+        var capturedUserId = userId;
+        presenceGrace.ScheduleOffline(
+            username,
+            async ct =>
+            {
+                await presence.BroadcastEventAsync(
+                    ServerEvents.UserOffline,
+                    new { username, userId = capturedUserId },
+                    cancellationToken: ct);
 
-        await eventLog.LogAsync(
-            AuditEventTypes.UserDisconnected,
-            userId,
-            new { username },
-            cancellationToken);
+                await BroadcastOnlineUsersSnapshotAsync(ct);
+
+                await eventLog.LogAsync(
+                    AuditEventTypes.UserDisconnected,
+                    capturedUserId,
+                    new { username },
+                    ct);
+            });
     }
 
     public IReadOnlyList<string> GetOnlineUsernames() => registry.GetOnlineUsernames();
 
-    public Task<IReadOnlyList<string>> GetGroupsForUserAsync(
+    public Task<IReadOnlyList<GroupSummary>> GetGroupsForUserAsync(
         Guid userId,
         CancellationToken cancellationToken) =>
-        groupRepository.GetGroupsForUserAsync(userId, cancellationToken);
+        groupRepository.GetGroupsForUserWithMetaAsync(userId, cancellationToken);
 
     public async Task<IReadOnlyList<string>> GetGroupMembersAsync(
         string groupName,
@@ -168,5 +329,44 @@ public sealed class ChatService(
             return Array.Empty<string>();
 
         return await groupRepository.GetMemberUsernamesAsync(group.Id, cancellationToken);
+    }
+
+    private Task BroadcastOnlineUsersSnapshotAsync(CancellationToken cancellationToken)
+    {
+        var users = registry.GetOnlineUsernames();
+        return presence.BroadcastEventAsync(
+            ServerEvents.UsersList,
+            new { users },
+            cancellationToken: cancellationToken);
+    }
+
+    private async Task NotifyGroupsListAsync(
+        IEnumerable<string> usernames,
+        CancellationToken cancellationToken)
+    {
+        foreach (var member in usernames.Distinct(StringComparer.Ordinal))
+        {
+            if (!registry.TryGetConnection(member, out var connection))
+                continue;
+
+            var user = await userLookup.GetByUsernameAsync(member, cancellationToken);
+            if (user is null)
+                continue;
+
+            var groups = await groupRepository.GetGroupsForUserWithMetaAsync(user.Id, cancellationToken);
+            var payload = groups.Select(g => new { id = g.Id, name = g.Name, isOwner = g.IsOwner }).ToList();
+            try
+            {
+                await connection.SendEventAsync(
+                    null,
+                    ServerEvents.GroupsList,
+                    new { groups = payload },
+                    cancellationToken);
+            }
+            catch
+            {
+                /* connection closed */
+            }
+        }
     }
 }

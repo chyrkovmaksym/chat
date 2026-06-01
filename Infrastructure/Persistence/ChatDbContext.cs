@@ -41,6 +41,11 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
             entity.HasKey(g => g.Id);
             entity.HasIndex(g => g.Name).IsUnique();
             entity.Property(g => g.Name).HasMaxLength(64);
+
+            entity.HasOne(g => g.Creator)
+                .WithMany()
+                .HasForeignKey(g => g.CreatorUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<GroupMember>(entity =>

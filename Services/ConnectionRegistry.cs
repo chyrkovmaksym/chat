@@ -21,10 +21,17 @@ public sealed class ConnectionRegistry : IConnectionRegistry
         return replaced;
     }
 
-    public bool TryRemove(string username, ClientConnection connection) =>
-        _activeUsers.TryGetValue(username, out var current) &&
-        ReferenceEquals(current, connection) &&
-        _activeUsers.TryRemove(username, out _);
+    public bool TryRemove(string username, ClientConnection connection)
+    {
+        if (!_activeUsers.TryRemove(username, out var removed))
+            return false;
+
+        if (ReferenceEquals(removed, connection))
+            return true;
+
+        _activeUsers.TryAdd(username, removed);
+        return false;
+    }
 
     public bool TryGetConnection(string username, out ClientConnection connection) =>
         _activeUsers.TryGetValue(username, out connection!);

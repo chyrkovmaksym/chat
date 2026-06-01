@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using ParallelChatServer.Application.Messaging;
+using ParallelChatServer.Application.Persistence;
 using ParallelChatServer.Configuration;
 using ParallelChatServer.Protocol;
 using ParallelChatServer.Services;
@@ -8,6 +9,7 @@ namespace ParallelChatServer.Messaging.Handlers;
 
 public sealed class GroupMessageHandler(
     IChatService chatService,
+    IGroupRepository groupRepository,
     IContentTypeParser contentTypeParser,
     IOptions<ChatOptions> chatOptions) : AuthenticatedMessageHandler
 {
@@ -19,15 +21,39 @@ public sealed class GroupMessageHandler(
         if (sender is null || context.Session.UserId is not { } senderId)
             return;
 
-        if (!JsonPayloadReader.TryGetRequiredStrings(
-                context.Payload,
-                "group",
-                "message",
-                out var groupName,
-                out var message))
+        if (!JsonPayloadReader.TryGetRequiredString(context.Payload, "message", out var message))
         {
             await context.Connection.SendErrorAsync(
-                "Missing group or message",
+                "Missing message",
+                context.CancellationToken,
+                context.RequestId);
+            return;
+        }
+
+        string? groupName = null;
+        if (JsonPayloadReader.TryGetOptionalGuid(context.Payload, "groupId", out var groupId) &&
+            groupId is { } gid)
+        {
+            var group = await groupRepository.GetByIdAsync(gid, context.CancellationToken);
+            if (group is null)
+            {
+                await context.Connection.SendErrorAsync(
+                    "Group not found",
+                    context.CancellationToken,
+                    context.RequestId);
+                return;
+            }
+
+            groupName = group.Name;
+        }
+        else if (JsonPayloadReader.TryGetRequiredString(context.Payload, "group", out var name))
+        {
+            groupName = name;
+        }
+        else
+        {
+            await context.Connection.SendErrorAsync(
+                "Missing groupId or group",
                 context.CancellationToken,
                 context.RequestId);
             return;
@@ -43,9 +69,10 @@ public sealed class GroupMessageHandler(
         if (sendOptions is null)
             return;
 
+        Guid messageId;
         try
         {
-            await chatService.SendGroupMessageAsync(
+            messageId = await chatService.SendGroupMessageAsync(
                 senderId,
                 sender,
                 groupName,
@@ -64,7 +91,7 @@ public sealed class GroupMessageHandler(
 
         await context.Connection.SendAckAsync(
             context.RequestId,
-            new { group = groupName },
+            new { group = groupName, messageId },
             context.CancellationToken);
     }
 }

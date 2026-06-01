@@ -11,6 +11,7 @@ using ParallelChatServer.Application.Messaging;
 using ParallelChatServer.Application.Persistence;
 using ParallelChatServer.Infrastructure.Files;
 using ParallelChatServer.Configuration;
+using ParallelChatServer.Infrastructure.Cors;
 using ParallelChatServer.Domain.Entities;
 using ParallelChatServer.Infrastructure.Persistence;
 
@@ -40,6 +41,7 @@ public static class AuthServiceCollectionExtensions
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<IEventLogService, EventLogService>();
         services.AddScoped<IMessageDeliveryService, MessageDeliveryService>();
+        services.AddScoped<IMessageModificationService, MessageModificationService>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
         services.AddScoped<IFileStorageService, LocalFileStorageService>();
         services.AddSingleton<IContentTypeParser, ContentTypeParser>();
@@ -100,16 +102,23 @@ public static class AuthServiceCollectionExtensions
                     }));
         });
 
-        var corsOrigins = configuration.GetSection(CorsOptions.SectionName).Get<CorsOptions>()?.AllowedOrigins ?? [];
+        var corsOptions = configuration.GetSection(CorsOptions.SectionName).Get<CorsOptions>() ?? new CorsOptions();
+        var corsOrigins = corsOptions.AllowedOrigins ?? [];
         services.AddCors(options =>
         {
             options.AddPolicy("ChatCors", policy =>
             {
-                if (corsOrigins.Length > 0)
+                policy.AllowAnyHeader().AllowAnyMethod();
+
+                if (corsOptions.AllowLocalNetwork)
                 {
-                    policy.WithOrigins(corsOrigins)
-                        .AllowAnyHeader()
-                        .AllowAnyMethod();
+                    policy.SetIsOriginAllowed(origin =>
+                        LocalNetworkOriginMatcher.IsAllowed(origin)
+                        || corsOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase));
+                }
+                else if (corsOrigins.Length > 0)
+                {
+                    policy.WithOrigins(corsOrigins);
                 }
             });
         });

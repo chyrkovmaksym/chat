@@ -19,4 +19,11 @@ public interface IPresenceNotifier
         string? excludeUsername = null,
         string? requestId = null,
         CancellationToken cancellationToken = default);
+
+    Task SendEventToUsersAsync(
+        IEnumerable<string> usernames,
+        string eventName,
+        object data,
+        string? requestId = null,
+        CancellationToken cancellationToken = default);
 }

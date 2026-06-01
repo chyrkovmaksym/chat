@@ -1,9 +1,15 @@
+using Microsoft.Extensions.Options;
+using ParallelChatServer.Application.Messaging;
+using ParallelChatServer.Configuration;
 using ParallelChatServer.Protocol;
 using ParallelChatServer.Services;
 
 namespace ParallelChatServer.Messaging.Handlers;
 
-public sealed class GroupMessageHandler(IChatService chatService) : AuthenticatedMessageHandler
+public sealed class GroupMessageHandler(
+    IChatService chatService,
+    IContentTypeParser contentTypeParser,
+    IOptions<ChatOptions> chatOptions) : AuthenticatedMessageHandler
 {
     public override string Action => ChatActions.GroupMessage;
 
@@ -27,12 +33,34 @@ public sealed class GroupMessageHandler(IChatService chatService) : Authenticate
             return;
         }
 
-        await chatService.SendGroupMessageAsync(
-            senderId,
-            sender,
-            groupName,
-            message,
-            context.CancellationToken);
+        if (!await MessagePayloadParser.TryValidateMessageTextAsync(context, message, chatOptions))
+            return;
+
+        var sendOptions = await MessagePayloadParser.TryParseSendOptionsAsync(
+            context,
+            contentTypeParser,
+            chatOptions);
+        if (sendOptions is null)
+            return;
+
+        try
+        {
+            await chatService.SendGroupMessageAsync(
+                senderId,
+                sender,
+                groupName,
+                message,
+                sendOptions,
+                context.CancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            await context.Connection.SendErrorAsync(
+                ex.Message,
+                context.CancellationToken,
+                context.RequestId);
+            return;
+        }
 
         await context.Connection.SendAckAsync(
             context.RequestId,

@@ -45,6 +45,9 @@ Thumbs.db
 publish/
 *.Publish.xml
 
+## File storage
+/storage/
+
 ## Misc
 *.log
 *.cache

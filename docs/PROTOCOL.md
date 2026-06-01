@@ -67,10 +67,10 @@ Password minimum length: `Auth:MinPasswordLength` (default 8). Usernames: same r
 | action | Auth required | payload fields |
 |--------|---------------|----------------|
 | `authenticate` | no (establishes session) | `token` (access JWT) |
-| `private_message` | yes | `target`, `message` |
+| `private_message` | yes | `target`, `message`, optional `contentType`, optional `attachmentIds` |
 | `join_group` | yes | `group` |
 | `leave_group` | yes | `group` |
-| `group_message` | yes | `group`, `message` |
+| `group_message` | yes | `group`, `message`, optional `contentType`, optional `attachmentIds` |
 | `list_users` | yes | `{}` |
 | `list_groups` | yes | `{}` |
 | `message_ack` | yes | `messageId` (UUID) |
@@ -132,6 +132,42 @@ Every chat payload includes `messageId` (UUID). After a private message, send `m
 
 Private messages: PostgreSQL with `Pending` → `Sent` → `Delivered`. Group membership survives restart/disconnect. Group messages: stored; live push to online members only. Audit log in `AuditEvents`.
 
+## Files and formatting (Phase D)
+
+### REST file API (JWT required)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/files` | `multipart/form-data`, field name `file` |
+| GET | `/api/files/{fileId}` | Download (owner only) |
+
+Upload response:
+
+```json
+{
+  "fileId": "uuid",
+  "url": "/api/files/uuid",
+  "fileName": "photo.png",
+  "mimeType": "image/png",
+  "size": 12345
+}
+```
+
+Allowed MIME types and max size: `FileStorage` section in appsettings (default 10 MB; images, audio/mpeg, audio/wav, pdf).
+
+Files are stored under `storage/` (gitignored). Run `dotnet run` from project root so the folder is writable.
+
+### Message options
+
+| Field | Values | Default |
+|-------|--------|---------|
+| `contentType` | `text/plain`, `text/markdown` | `text/plain` |
+| `attachmentIds` | array of UUID strings from upload | `[]` |
+
+Message payloads include `contentType` and `attachments` (metadata with `fileId`, `fileName`, `mimeType`, `size`, `url`). Binary is not sent over WebSocket; clients download via GET.
+
+Markdown is stored and forwarded as text; rendering is client-side (Phase E React).
+
 ## Examples
 
 Authenticate (fallback when not using query param):
@@ -144,6 +180,29 @@ Private message:
 
 ```json
 {"v":2,"action":"private_message","payload":{"target":"bob","message":"hi"}}
+```
+
+Group message with markdown and attachment:
+
+```json
+{
+  "v": 2,
+  "action": "group_message",
+  "payload": {
+    "group": "general",
+    "message": "# Release notes",
+    "contentType": "text/markdown",
+    "attachmentIds": ["file-uuid-from-upload"]
+  }
+}
+```
+
+Upload file (curl):
+
+```bash
+curl -s -X POST http://localhost:5050/api/files \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -F "file=@./image.png"
 ```
 
 ```json
@@ -167,3 +226,8 @@ Prerequisites: `docker compose up -d db` (PostgreSQL on host port **5433** to av
 11. Bob connects → receives message → `message_ack` → status `Delivered`
 12. `join_group` → restart `dotnet run` → Bob `list_groups` still lists the group
 13. Alice disconnects → she remains a group member in DB (`GroupMembers`)
+14. `POST /api/files` with JWT → `fileId`; `group_message` with `attachmentIds` → peers receive `attachments` in message payload
+15. `GET /api/files/{fileId}` returns file bytes for owner
+16. `./scripts/upload-and-send.sh` — automated upload + WS hint
+
+Or run: `./scripts/upload-and-send.sh`

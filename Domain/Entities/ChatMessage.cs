@@ -16,4 +16,5 @@ public sealed class ChatMessage
     public User Sender { get; set; } = null!;
     public User? TargetUser { get; set; }
     public ChatGroup? Group { get; set; }
+    public ICollection<MessageAttachment> Attachments { get; set; } = [];
 }

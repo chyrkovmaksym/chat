@@ -133,6 +133,27 @@ namespace ParallelChatServer.Infrastructure.Persistence.Migrations
                     b.ToTable("GroupMembers");
                 });
 
+            modelBuilder.Entity("ParallelChatServer.Domain.Entities.MessageAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoredFileId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("StoredFileId");
+
+                    b.ToTable("MessageAttachments");
+                });
+
             modelBuilder.Entity("ParallelChatServer.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -163,6 +184,43 @@ namespace ParallelChatServer.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("RefreshTokens");
+                });
+
+            modelBuilder.Entity("ParallelChatServer.Domain.Entities.StoredFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.ToTable("StoredFiles");
                 });
 
             modelBuilder.Entity("ParallelChatServer.Domain.Entities.User", b =>
@@ -246,6 +304,25 @@ namespace ParallelChatServer.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("ParallelChatServer.Domain.Entities.MessageAttachment", b =>
+                {
+                    b.HasOne("ParallelChatServer.Domain.Entities.ChatMessage", "Message")
+                        .WithMany("Attachments")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ParallelChatServer.Domain.Entities.StoredFile", "StoredFile")
+                        .WithMany("MessageAttachments")
+                        .HasForeignKey("StoredFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("StoredFile");
+                });
+
             modelBuilder.Entity("ParallelChatServer.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("ParallelChatServer.Domain.Entities.User", "User")
@@ -257,11 +334,32 @@ namespace ParallelChatServer.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("ParallelChatServer.Domain.Entities.StoredFile", b =>
+                {
+                    b.HasOne("ParallelChatServer.Domain.Entities.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Owner");
+                });
+
             modelBuilder.Entity("ParallelChatServer.Domain.Entities.ChatGroup", b =>
                 {
                     b.Navigation("Members");
 
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("ParallelChatServer.Domain.Entities.ChatMessage", b =>
+                {
+                    b.Navigation("Attachments");
+                });
+
+            modelBuilder.Entity("ParallelChatServer.Domain.Entities.StoredFile", b =>
+                {
+                    b.Navigation("MessageAttachments");
                 });
 
             modelBuilder.Entity("ParallelChatServer.Domain.Entities.User", b =>

@@ -11,6 +11,8 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+    public DbSet<MessageAttachment> MessageAttachments => Set<MessageAttachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -93,6 +95,36 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
                 .WithMany()
                 .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<StoredFile>(entity =>
+        {
+            entity.HasKey(f => f.Id);
+            entity.Property(f => f.FileName).HasMaxLength(256);
+            entity.Property(f => f.MimeType).HasMaxLength(128);
+            entity.Property(f => f.StorageKey).HasMaxLength(512);
+            entity.HasIndex(f => f.OwnerUserId);
+
+            entity.HasOne(f => f.Owner)
+                .WithMany()
+                .HasForeignKey(f => f.OwnerUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MessageAttachment>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.HasIndex(a => a.MessageId);
+
+            entity.HasOne(a => a.Message)
+                .WithMany(m => m.Attachments)
+                .HasForeignKey(a => a.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(a => a.StoredFile)
+                .WithMany(f => f.MessageAttachments)
+                .HasForeignKey(a => a.StoredFileId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

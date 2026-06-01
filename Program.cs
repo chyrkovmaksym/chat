@@ -28,6 +28,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseWebSockets();
 app.MapAuthEndpoints();
+app.MapFileEndpoints();
 app.MapChatWebSocket();
 
 app.Run(app.Configuration["Server:Url"] ?? "http://0.0.0.0:5050");

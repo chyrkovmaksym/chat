@@ -1,3 +1,4 @@
+using ParallelChatServer.Application.Messaging;
 using ParallelChatServer.Infrastructure;
 
 namespace ParallelChatServer.Services;
@@ -17,6 +18,7 @@ public interface IChatService
         string senderUsername,
         string target,
         string message,
+        MessageSendOptions options,
         CancellationToken cancellationToken);
 
     Task JoinGroupAsync(
@@ -36,6 +38,7 @@ public interface IChatService
         string senderUsername,
         string groupName,
         string message,
+        MessageSendOptions options,
         CancellationToken cancellationToken);
 
     Task DisconnectUserAsync(

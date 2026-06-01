@@ -51,4 +51,45 @@ public static class JsonPayloadReader
 
         return true;
     }
+
+    public static bool TryGetOptionalString(JsonElement payload, string name, out string? value)
+    {
+        value = null;
+
+        if (!payload.TryGetProperty(name, out var element))
+            return true;
+
+        if (element.ValueKind == JsonValueKind.Null)
+            return true;
+
+        if (element.ValueKind != JsonValueKind.String)
+            return false;
+
+        value = element.GetString();
+        return true;
+    }
+
+    public static bool TryGetGuidArray(JsonElement payload, string name, out IReadOnlyList<Guid> values)
+    {
+        values = Array.Empty<Guid>();
+
+        if (!payload.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.Array)
+            return true;
+
+        var list = new List<Guid>();
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+                return false;
+
+            var text = item.GetString();
+            if (!Guid.TryParse(text, out var id))
+                return false;
+
+            list.Add(id);
+        }
+
+        values = list;
+        return true;
+    }
 }

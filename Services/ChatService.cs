@@ -59,8 +59,9 @@ public sealed class ChatService(
         string senderUsername,
         string target,
         string message,
+        MessageSendOptions options,
         CancellationToken cancellationToken) =>
-        delivery.SendPrivateMessageAsync(senderId, senderUsername, target, message, cancellationToken);
+        delivery.SendPrivateMessageAsync(senderId, senderUsername, target, message, options, cancellationToken);
 
     public async Task JoinGroupAsync(
         Guid userId,
@@ -124,8 +125,9 @@ public sealed class ChatService(
         string senderUsername,
         string groupName,
         string message,
+        MessageSendOptions options,
         CancellationToken cancellationToken) =>
-        delivery.SendGroupMessageAsync(senderId, senderUsername, groupName, message, cancellationToken);
+        delivery.SendGroupMessageAsync(senderId, senderUsername, groupName, message, options, cancellationToken);
 
     public async Task DisconnectUserAsync(
         string username,

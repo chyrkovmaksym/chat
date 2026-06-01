@@ -9,6 +9,7 @@ public interface IMessageDeliveryService
         string senderUsername,
         string targetUsername,
         string message,
+        MessageSendOptions options,
         CancellationToken cancellationToken = default);
 
     Task SendGroupMessageAsync(
@@ -16,6 +17,7 @@ public interface IMessageDeliveryService
         string senderUsername,
         string groupName,
         string message,
+        MessageSendOptions options,
         CancellationToken cancellationToken = default);
 
     Task FlushPendingAsync(

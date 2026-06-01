@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ParallelChatServer.Application.Auth;
+using ParallelChatServer.Application.Files;
 using ParallelChatServer.Application.Messaging;
 using ParallelChatServer.Application.Persistence;
+using ParallelChatServer.Infrastructure.Files;
 using ParallelChatServer.Configuration;
 using ParallelChatServer.Domain.Entities;
 using ParallelChatServer.Infrastructure.Persistence;
@@ -23,6 +25,7 @@ public static class AuthServiceCollectionExtensions
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
         services.Configure<CorsOptions>(configuration.GetSection(CorsOptions.SectionName));
+        services.Configure<FileStorageOptions>(configuration.GetSection(FileStorageOptions.SectionName));
 
         services.AddDbContext<ChatDbContext>(options =>
             options.UseNpgsql(configuration.GetConnectionString("Default")));
@@ -37,6 +40,9 @@ public static class AuthServiceCollectionExtensions
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<IEventLogService, EventLogService>();
         services.AddScoped<IMessageDeliveryService, MessageDeliveryService>();
+        services.AddScoped<IAttachmentRepository, AttachmentRepository>();
+        services.AddScoped<IFileStorageService, LocalFileStorageService>();
+        services.AddSingleton<IContentTypeParser, ContentTypeParser>();
         services.AddScoped<IWebSocketAuthService, WebSocketAuthService>();
 
         var jwtOptions = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()

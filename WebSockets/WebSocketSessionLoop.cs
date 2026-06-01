@@ -14,9 +14,11 @@ public sealed class WebSocketSessionLoop(
     MessageDispatcher dispatcher,
     ILogger<WebSocketSessionLoop> logger)
 {
-    public async Task RunAsync(ClientConnection connection, CancellationToken cancellationToken)
+    public async Task RunAsync(
+        ClientConnection connection,
+        ClientSession session,
+        CancellationToken cancellationToken)
     {
-        var session = new ClientSession();
         var maxBytes = options.Value.MaxMessageBytes;
 
         try
@@ -34,7 +36,9 @@ public sealed class WebSocketSessionLoop(
                 if (!ClientEnvelope.TryParse(messageString, out var envelope, out var parseError))
                 {
                     logger.LogWarning("Invalid client envelope: {Error}", parseError);
-                    await connection.SendErrorAsync(parseError ?? "Invalid request", cancellationToken);
+                    await connection.SendErrorAsync(
+                        parseError ?? "Invalid request",
+                        cancellationToken);
                     continue;
                 }
 

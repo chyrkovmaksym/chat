@@ -20,7 +20,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<WebSocketSessionLoop>();
         services.AddSingleton<MessageDispatcher>();
 
-        services.AddSingleton<IMessageHandler, RegisterMessageHandler>();
+        services.AddSingleton<IMessageHandler, AuthenticateMessageHandler>();
         services.AddSingleton<IMessageHandler, PrivateMessageHandler>();
         services.AddSingleton<IMessageHandler, JoinGroupMessageHandler>();
         services.AddSingleton<IMessageHandler, LeaveGroupMessageHandler>();

@@ -1,4 +1,6 @@
+using ParallelChatServer.Application.Auth;
 using ParallelChatServer.Infrastructure;
+using ParallelChatServer.Messaging;
 
 namespace ParallelChatServer.WebSockets;
 
@@ -6,7 +8,11 @@ public static class WebSocketEndpointExtensions
 {
     public static void MapChatWebSocket(this WebApplication app)
     {
-        app.Map("/ws", async (HttpContext context, WebSocketSessionLoop sessionLoop) =>
+        app.Map("/ws", async (
+            HttpContext context,
+            WebSocketSessionLoop sessionLoop,
+            IJwtTokenService jwtTokenService,
+            IWebSocketAuthService webSocketAuthService) =>
         {
             if (!context.WebSockets.IsWebSocketRequest)
             {
@@ -16,7 +22,21 @@ public static class WebSocketEndpointExtensions
 
             var webSocket = await context.WebSockets.AcceptWebSocketAsync();
             await using var connection = new ClientConnection(webSocket);
-            await sessionLoop.RunAsync(connection, context.RequestAborted);
+            var session = new ClientSession();
+
+            var accessToken = context.Request.Query["access_token"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(accessToken) &&
+                jwtTokenService.TryValidateAccessToken(accessToken, out var principal) &&
+                principal is not null)
+            {
+                await webSocketAuthService.TryAuthenticateAsync(
+                    session,
+                    principal,
+                    connection,
+                    context.RequestAborted);
+            }
+
+            await sessionLoop.RunAsync(connection, session, context.RequestAborted);
         });
     }
 }

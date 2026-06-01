@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using Microsoft.Extensions.Options;
+using ParallelChatServer.Application.Auth;
 using ParallelChatServer.Configuration;
 using ParallelChatServer.Infrastructure;
 using ParallelChatServer.Protocol;
@@ -9,6 +10,7 @@ namespace ParallelChatServer.Services;
 
 public sealed class ChatService(
     IOptions<ChatOptions> options,
+    IUsernameValidator usernameValidator,
     IConnectionRegistry registry,
     IPresenceNotifier presence,
     ILogger<ChatService> logger) : IChatService
@@ -17,20 +19,10 @@ public sealed class ChatService(
     private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _offlineMessages = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _groups = new();
 
-    public bool IsValidUsername(string? username, out string? normalized)
-    {
-        normalized = username?.Trim();
+    public bool IsValidUsername(string? username, out string? normalized) =>
+        usernameValidator.IsValid(username, out normalized);
 
-        if (string.IsNullOrEmpty(normalized))
-            return false;
-
-        if (normalized.Length > _options.MaxUsernameLength)
-            return false;
-
-        return normalized.All(c => !char.IsWhiteSpace(c));
-    }
-
-    public async Task<string?> RegisterUserAsync(
+    public async Task<string?> ConnectUserAsync(
         string username,
         ClientConnection connection,
         CancellationToken cancellationToken)

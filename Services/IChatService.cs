@@ -6,7 +6,7 @@ public interface IChatService
 {
     bool IsValidUsername(string? username, out string? normalized);
 
-    Task<string?> RegisterUserAsync(
+    Task<string?> ConnectUserAsync(
         string username,
         ClientConnection connection,
         CancellationToken cancellationToken);

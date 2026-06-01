@@ -4,23 +4,45 @@ Endpoint: `ws://<host>:5050/ws`
 
 All frames are UTF-8 JSON text. Maximum frame size: configured in `Chat:MaxMessageBytes` (default 65536).
 
+## Authentication (Phase B)
+
+1. Create an account and obtain tokens via REST (see below).
+2. Connect to WebSocket with either:
+   - **Query:** `ws://<host>:5050/ws?access_token=<JWT>`
+   - **Message:** send `authenticate` with `payload.token` after connecting without query param.
+
+Until authenticated, only `ping` and `authenticate` are allowed. Other actions return `type: error` with message `Not authenticated`.
+
+### REST auth
+
+| Method | Path | Body |
+|--------|------|------|
+| POST | `/api/auth/register` | `{ "username", "password" }` |
+| POST | `/api/auth/login` | `{ "username", "password" }` |
+| POST | `/api/auth/refresh` | `{ "refreshToken" }` |
+| POST | `/api/auth/logout` | `{ "refreshToken" }` |
+
+Response (register/login/refresh): `{ "accessToken", "refreshToken", "expiresIn" }`.
+
+Password minimum length: `Auth:MinPasswordLength` (default 8). Usernames: same rules as before (unique in database).
+
 ## Client request envelope
 
 ```json
 {
   "v": 2,
-  "action": "register",
+  "action": "authenticate",
   "requestId": "optional-correlation-id",
   "payload": {}
 }
 ```
 
-| Field       | Required | Description                              |
-| ----------- | -------- | ---------------------------------------- |
-| `v`         | yes      | Must be `2`                              |
-| `action`    | yes      | Command name                             |
-| `requestId` | no       | Echoed on server responses when provided |
-| `payload`   | yes      | Action-specific object (may be `{}`)     |
+| Field | Required | Description |
+|-------|----------|-------------|
+| `v` | yes | Must be `2` |
+| `action` | yes | Command name |
+| `requestId` | no | Echoed on server responses when provided |
+| `payload` | yes | Action-specific object (may be `{}`) |
 
 ## Server response envelope
 
@@ -33,27 +55,25 @@ All frames are UTF-8 JSON text. Maximum frame size: configured in `Chat:MaxMessa
 }
 ```
 
-| `type`    | Meaning                                                             |
-| --------- | ------------------------------------------------------------------- |
-| `ack`     | Command succeeded                                                   |
-| `event`   | Server-initiated notification (`payload.name` identifies the event) |
-| `message` | Chat message delivered to the client                                |
-| `error`   | Failure (`payload.message`)                                         |
+| `type` | Meaning |
+|--------|---------|
+| `ack` | Command succeeded |
+| `event` | Server-initiated notification (`payload.name` identifies the event) |
+| `message` | Chat message delivered to the client |
+| `error` | Failure (`payload.message`) |
 
 ## Client actions
 
-| action            | Auth required | payload fields      |
-| ----------------- | ------------- | ------------------- |
-| `register`        | no            | `username`          |
-| `private_message` | yes           | `target`, `message` |
-| `join_group`      | yes           | `group`             |
-| `leave_group`     | yes           | `group`             |
-| `group_message`   | yes           | `group`, `message`  |
-| `list_users`      | yes           | `{}`                |
-| `list_groups`     | yes           | `{}`                |
-| `ping`            | no            | `{}`                |
-
-Registration sets the session username. Other actions require a prior successful `register` on the same connection.
+| action | Auth required | payload fields |
+|--------|---------------|----------------|
+| `authenticate` | no (establishes session) | `token` (access JWT) |
+| `private_message` | yes | `target`, `message` |
+| `join_group` | yes | `group` |
+| `leave_group` | yes | `group` |
+| `group_message` | yes | `group`, `message` |
+| `list_users` | yes | `{}` |
+| `list_groups` | yes | `{}` |
+| `ping` | no | `{}` |
 
 Successful commands respond with `type: ack` and echo `requestId` when provided. `private_message` and `group_message` also send `ack` to the sender after delivery is attempted.
 
@@ -61,14 +81,14 @@ Successful commands respond with `type: ack` and echo `requestId` when provided.
 
 `payload` shape: `{ "name": "<event>", "data": { ... } }`
 
-| name           | When                                                   | data                             |
-| -------------- | ------------------------------------------------------ | -------------------------------- |
-| `user.online`  | User registered / reconnected                          | `{ "username" }`                 |
-| `user.offline` | User disconnected                                      | `{ "username" }`                 |
-| `users.list`   | Response to `list_users`                               | `{ "users": ["alice", ...] }`    |
-| `groups.list`  | Response to `list_groups` (groups the user has joined) | `{ "groups": ["general", ...] }` |
-| `group.joined` | User joined a group                                    | `{ "group", "username" }`        |
-| `group.left`   | User left a group                                      | `{ "group", "username" }`        |
+| name | When | data |
+|------|------|------|
+| `user.online` | User connected on WebSocket | `{ "username" }` |
+| `user.offline` | User disconnected | `{ "username" }` |
+| `users.list` | Response to `list_users` | `{ "users": ["alice", ...] }` |
+| `groups.list` | Response to `list_groups` | `{ "groups": ["general", ...] }` |
+| `group.joined` | User joined a group | `{ "group", "username" }` |
+| `group.left` | User left a group | `{ "group", "username" }` |
 
 ## Chat messages (`type: message`)
 
@@ -107,35 +127,28 @@ Offline private messages are queued as serialized `message` envelopes and flushe
 
 ## Examples
 
-Register:
+Authenticate (fallback when not using query param):
 
 ```json
-{
-  "v": 2,
-  "action": "register",
-  "requestId": "1",
-  "payload": { "username": "alice" }
-}
+{"v":2,"action":"authenticate","requestId":"1","payload":{"token":"<accessToken>"}}
 ```
 
 Private message:
 
 ```json
-{
-  "v": 2,
-  "action": "private_message",
-  "payload": { "target": "bob", "message": "hi" }
-}
+{"v":2,"action":"private_message","payload":{"target":"bob","message":"hi"}}
 ```
 
 ## Manual smoke checklist
 
-1. `register` → `ack` with `username`; other clients receive `user.online`
-2. `list_users` → `users.list`
-3. `private_message` / `group_message` → `type: message` JSON
-4. `join_group` → `ack` + `group.joined` to group members
-5. `leave_group` → `ack` + `group.left` to group members
-6. `ping` with `requestId` → `ack` with same `requestId`
-7. Disconnect client → others receive `user.offline`
-8. Reconnect same username → old socket closed; offline messages flushed as `message` frames
-9. Invalid JSON / `v` ≠ 2 / unknown action → `type: error`
+Prerequisites: `docker compose up -d db` (PostgreSQL on host port **5433** to avoid conflict with a local Postgres on 5432), `dotnet run` (Development profile for JWT key).
+
+1. `POST /api/auth/register` — alice / password123 → tokens
+2. `POST /api/auth/login` — same credentials → tokens
+3. WS `?access_token=...` → `list_users` → `users.list` event
+4. WS without token → `private_message` → error; `authenticate` with token → `ack`
+5. `POST /api/auth/refresh` — new pair; old refresh token rejected on reuse
+6. Register bob → WS as bob → private message alice ↔ bob
+7. `join_group` / `leave_group` — group events
+8. `ping` with `requestId` → `ack` with same id
+9. Disconnect → other clients receive `user.offline`

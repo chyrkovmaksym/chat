@@ -8,11 +8,11 @@ public abstract class AuthenticatedMessageHandler : IMessageHandler
 
     protected static async Task<string?> RequireUsernameAsync(MessageContext context)
     {
-        if (context.Session.Username is { } username)
+        if (context.Session.IsAuthenticated && context.Session.Username is { } username)
             return username;
 
         await context.Connection.SendErrorAsync(
-            "Not registered",
+            "Not authenticated",
             context.CancellationToken,
             context.RequestId);
         return null;

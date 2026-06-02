@@ -43,7 +43,7 @@ Runtime overrides: **Settings** page stores `chat.apiUrl` / `chat.wsUrl` in `loc
 - Private and group chat keyed by user/group UUID in URLs (`/chat/p/…`, `/chat/g/…`)
 - Incoming message toasts, tab title unread count, optional desktop notifications (Settings)
 - Markdown composer with formatting toolbar and sanitized preview (`react-markdown` + `rehype-sanitize`)
-- File upload via `POST /api/files`, attachments in messages
+- File upload via `POST /api/files`, attachments in messages (images, audio, video inline preview, PDF download)
 - Private delivery hints (sent / offline)
 - Auto `message_ack` for incoming private messages
 - Chat history from REST after reload; unread badges (localStorage + live WS)

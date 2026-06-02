@@ -5,7 +5,7 @@ public sealed class FileStorageOptions
     public const string SectionName = "FileStorage";
 
     public string StoragePath { get; set; } = "storage";
-    public long MaxFileSizeBytes { get; set; } = 10 * 1024 * 1024;
+    public long MaxFileSizeBytes { get; set; } = 50 * 1024 * 1024;
     public string[] AllowedMimeTypes { get; set; } =
     [
         "image/jpeg",
@@ -14,6 +14,9 @@ public sealed class FileStorageOptions
         "image/webp",
         "audio/mpeg",
         "audio/wav",
+        "video/mp4",
+        "video/webm",
+        "video/quicktime",
         "application/pdf"
     ];
 }

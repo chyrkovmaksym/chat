@@ -30,7 +30,7 @@
 | Журнал подій + статус доставлення              | ❌                                          |
 | Перелік учасників (broadcast/API)              | ❌ частково (лише в пам’яті, без протоколу) |
 | Форматування повідомлень                       | ❌ (plain text)                             |
-| Файли / мультимедіа                            | ❌                                          |
+| Файли / мультимедіа                            | ✅ images, audio, video, pdf                 |
 | `leave_group`                                  | ❌                                          |
 | Структурований JSON-протокол (клієнт ↔ сервер) | ❌ частково (вхід JSON, вихід часто text)   |
 | Тести (unit + integration)                     | ✅ `ParallelChatServer.sln`, `make test`   |
@@ -269,7 +269,7 @@ AuditLog / Events: Id, Type, UserId, PayloadJson, CreatedAt
 | WS notify   | повідомлення з `attachmentIds` або inline metadata                       |
 | Зберігання  | локальна папка `storage/` у dev; volume в Docker; пізніше S3-совместимий |
 
-Обмеження: max file size (config), allowed MIME whitelist (images, audio, pdf).
+Обмеження: max file size (config, default 50 MB), allowed MIME whitelist (images, audio, video, pdf).
 
 ### D.3 Binary через WebSocket (опційно)
 

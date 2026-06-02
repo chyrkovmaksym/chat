@@ -160,7 +160,7 @@ export function Composer({
           ref={fileRef}
           type="file"
           className="hidden"
-          accept="image/*,audio/mpeg,audio/wav,application/pdf"
+          accept="image/*,audio/mpeg,audio/wav,video/mp4,video/webm,video/quicktime,video/*,application/pdf"
           onChange={handleFile}
         />
         <Button

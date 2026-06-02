@@ -192,7 +192,7 @@ Upload response:
 }
 ```
 
-Allowed MIME types and max size: `FileStorage` section in appsettings (default 10 MB; images, audio/mpeg, audio/wav, pdf).
+Allowed MIME types and max size: `FileStorage` section in appsettings (default 50 MB; images, audio/mpeg, audio/wav, video/mp4, video/webm, video/quicktime, pdf). `GET` supports range requests for video seeking.
 
 Files are stored under `storage/` (gitignored). Run `dotnet run` from project root so the folder is writable.
 
@@ -349,5 +349,5 @@ Or run: `./scripts/upload-and-send.sh`
 
 17. `cd client && npm run dev` — register two users in two tabs
 18. Private chat + group `general` + markdown message
-19. Upload image in UI → group message → peer sees attachment preview
+19. Upload image or video in UI → group message → peer sees inline preview (image / video / audio)
 20. LAN: set URLs in client Settings, add `http://<LAN-IP>:5173` to `Cors:AllowedOrigins`, test from second device

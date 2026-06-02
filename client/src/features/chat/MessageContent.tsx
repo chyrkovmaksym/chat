@@ -55,6 +55,16 @@ function AttachmentView({ attachment }: { attachment: AttachmentMeta }) {
     return <audio controls src={blobUrl} className="w-full max-w-sm" />
   }
 
+  if (attachment.mimeType.startsWith('video/')) {
+    return (
+      <video
+        controls
+        src={blobUrl}
+        className="max-h-64 max-w-full rounded-md border border-[var(--color-border)]"
+      />
+    )
+  }
+
   return (
     <a href={blobUrl} download={attachment.fileName}>
       <Button variant="outline" size="sm" type="button">

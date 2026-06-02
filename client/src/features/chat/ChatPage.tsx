@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useLogout } from '@/features/auth/useAuth'
-import { getAccessToken, getCurrentUsername } from '@/features/auth/tokenStorage'
+import { getAccessToken } from '@/features/auth/tokenStorage'
+import { getSessionUsername } from '@/features/auth/authSession'
 import { ChatShell } from '@/features/chat/ChatShell'
 import { useChatStore } from '@/features/chat/chatStore'
 import { parseConversationKey } from '@/entities/protocol'
@@ -12,7 +13,7 @@ import { isPeerOnline } from '@/features/chat/presence'
 
 export function ChatPage() {
   const location = useLocation()
-  const me = getCurrentUsername()
+  const me = getSessionUsername()
   const logout = useLogout()
   const { conversationKey, openConversation } = useChatNavigation()
   const connect = useChatStore((s) => s.connect)

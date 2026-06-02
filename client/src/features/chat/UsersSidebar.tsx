@@ -4,7 +4,7 @@ import { privateKey } from '@/entities/protocol'
 import { useChatNavigation } from '@/features/chat/useChatNavigation'
 import { useChatStore } from '@/features/chat/chatStore'
 import { UserSearchInput } from '@/features/chat/UserSearchInput'
-import { getCurrentUsername } from '@/features/auth/tokenStorage'
+import { getSessionUsername } from '@/features/auth/authSession'
 import { Badge } from '@/shared/ui/badge'
 import { ScrollArea } from '@/shared/ui/scroll-area'
 import { cn } from '@/lib/utils'
@@ -18,7 +18,7 @@ export function UsersSidebar({
   conversationKey?: ConversationKey | null
   onSelectConversation?: (key: ConversationKey) => void
 }) {
-  const me = getCurrentUsername()
+  const me = getSessionUsername()
   const { openConversation } = useChatNavigation()
   const onlineUsers = useChatStore((s) => s.onlineUsers)
   const getUnread = useChatStore((s) => s.getUnread)

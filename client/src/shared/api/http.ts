@@ -11,6 +11,7 @@ import type {
 } from '@/entities/protocol'
 import { getApiUrl } from '@/shared/config/urls'
 import { clearTokens, getTokens, setTokens } from '@/features/auth/tokenStorage'
+import { clearSession, setSessionFromTokens } from '@/features/auth/authSession'
 
 export class ApiError extends Error {
   status: number
@@ -35,14 +36,17 @@ async function refreshTokens(): Promise<boolean> {
 
   if (!res.ok) {
     clearTokens()
+    clearSession()
     return false
   }
 
   const body = (await res.json()) as AuthTokensResponse
-  setTokens({
+  const refreshed = {
     accessToken: body.accessToken,
     refreshToken: body.refreshToken,
-  })
+  }
+  setTokens(refreshed)
+  setSessionFromTokens(refreshed)
   return true
 }
 

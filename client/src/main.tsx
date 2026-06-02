@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@/features/auth/authSession'
 import './index.css'
 import App from '@/app/App'
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useChatNavigation } from '@/features/chat/useChatNavigation'
 import { useChatStore } from '@/features/chat/chatStore'
 import { UserSearchInput } from '@/features/chat/UserSearchInput'
-import { getCurrentUsername } from '@/features/auth/tokenStorage'
+import { getSessionUsername } from '@/features/auth/authSession'
 import { Button } from '@/shared/ui/button'
 import { useConfirm } from '@/shared/confirm/useConfirm'
 import { cn } from '@/lib/utils'
@@ -23,7 +23,7 @@ export function GroupChatActions({
   showLeave?: boolean
   className?: string
 }) {
-  const me = getCurrentUsername()
+  const me = getSessionUsername()
   const { closeConversation } = useChatNavigation()
   const addGroupMember = useChatStore((s) => s.addGroupMember)
   const deleteGroup = useChatStore((s) => s.deleteGroup)

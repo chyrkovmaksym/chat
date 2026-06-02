@@ -21,7 +21,7 @@ import {
   parseConversationKey,
   privateKey,
 } from '@/entities/protocol'
-import { getCurrentUserId, getCurrentUsername } from '@/features/auth/tokenStorage'
+import { getSessionUserId, getSessionUsername } from '@/features/auth/authSession'
 import { migrateLegacyConversationKeys } from '@/features/chat/migrateConversationKeys'
 import {
   clearChatPersistence,
@@ -265,7 +265,7 @@ function applyHistoryDirectory(
 }
 
 function historyToUi(dto: HistoryMessageDto): UiMessage {
-  const me = getCurrentUsername()
+  const me = getSessionUsername()
   const isSystem = dto.kind === 'system'
   return {
     id: dto.messageId,
@@ -347,8 +347,8 @@ function conversationKeyFromPayload(
   registerUser: (userId: string, username: string) => void,
   registerGroup: (groupId: string, name: string) => void,
 ): ConversationKey | null {
-  const me = getCurrentUsername()
-  const meId = getCurrentUserId()
+  const me = getSessionUsername()
+  const meId = getSessionUserId()
   if (p.fromId && p.from) registerUser(p.fromId, p.from)
   if (p.kind === 'system' && p.groupId) {
     if (p.group) registerGroup(p.groupId, p.group)
@@ -396,12 +396,12 @@ function conversationKeyFromDeleted(
   if (fromId && from) registerUser(fromId, from)
   if (toId && to) registerUser(toId, to)
 
-  const meId = getCurrentUserId()
+  const meId = getSessionUserId()
   if (meId && fromId) {
     const peerId = fromId === meId ? toId : fromId
     if (peerId) return privateKey(peerId)
   }
-  const me = getCurrentUsername()
+  const me = getSessionUsername()
   if (!me) return null
   const other = from === me ? to : from
   if (!other) return null
@@ -695,7 +695,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const key = groupKey(groupId)
         saveRecentConversation(key)
         pendingJoinKeys.delete(key)
-        const me = getCurrentUsername()
+        const me = getSessionUsername()
         const isOwner = !!(me && (joinedUser === me || owner === me))
         set((s) => ({
           groups: upsertGroup(s.groups, { id: groupId, name: group, isOwner }),
@@ -709,7 +709,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const group = data.group as string
         const groupId = (data.groupId as string) ?? ''
         const added = data.username as string
-        const me = getCurrentUsername()
+        const me = getSessionUsername()
         if (me && added === me && groupId) {
           get().registerGroup(groupId, group)
           const key = groupKey(groupId)
@@ -728,7 +728,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (name === 'group.left') {
         const groupId = (data.groupId as string) ?? ''
         const leftUsername = data.username as string
-        const me = getCurrentUsername()
+        const me = getSessionUsername()
         if (!me || leftUsername !== me || !groupId) return
 
         finalizeLeaveGroup(groupId)
@@ -794,7 +794,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       )
       if (!key) return
 
-      const me = getCurrentUsername()
+      const me = getSessionUsername()
       const isSystem = p.kind === 'system'
       const ui = payloadToUi(p, !isSystem && p.from === me)
       saveRecentConversation(key)
@@ -944,7 +944,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   sendPrivate: (targetUserId, message, contentType, attachmentIds) => {
-    const me = getCurrentUsername()
+    const me = getSessionUsername()
     if (!me) return
     const requestId = crypto.randomUUID()
     const key = privateKey(targetUserId)
@@ -990,7 +990,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   sendGroup: (groupId, message, contentType, attachmentIds) => {
-    const me = getCurrentUsername()
+    const me = getSessionUsername()
     if (!me) return
     const requestId = crypto.randomUUID()
     const key = groupKey(groupId)

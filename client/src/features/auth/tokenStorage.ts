@@ -6,25 +6,40 @@ export interface StoredSession {
   refreshToken: string
 }
 
+function migrateLegacyLocalStorage() {
+  const legacyAccess = localStorage.getItem(ACCESS)
+  const legacyRefresh = localStorage.getItem(REFRESH)
+  if (!legacyAccess || !legacyRefresh) return
+
+  if (!sessionStorage.getItem(ACCESS)) {
+    sessionStorage.setItem(ACCESS, legacyAccess)
+    sessionStorage.setItem(REFRESH, legacyRefresh)
+  }
+  localStorage.removeItem(ACCESS)
+  localStorage.removeItem(REFRESH)
+}
+
+migrateLegacyLocalStorage()
+
 export function getTokens(): StoredSession | null {
-  const accessToken = localStorage.getItem(ACCESS)
-  const refreshToken = localStorage.getItem(REFRESH)
+  const accessToken = sessionStorage.getItem(ACCESS)
+  const refreshToken = sessionStorage.getItem(REFRESH)
   if (!accessToken || !refreshToken) return null
   return { accessToken, refreshToken }
 }
 
 export function setTokens(tokens: StoredSession) {
-  localStorage.setItem(ACCESS, tokens.accessToken)
-  localStorage.setItem(REFRESH, tokens.refreshToken)
+  sessionStorage.setItem(ACCESS, tokens.accessToken)
+  sessionStorage.setItem(REFRESH, tokens.refreshToken)
 }
 
 export function clearTokens() {
-  localStorage.removeItem(ACCESS)
-  localStorage.removeItem(REFRESH)
+  sessionStorage.removeItem(ACCESS)
+  sessionStorage.removeItem(REFRESH)
 }
 
 export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS)
+  return sessionStorage.getItem(ACCESS)
 }
 
 export function decodeUsername(token: string): string | null {
@@ -43,12 +58,6 @@ export function decodeUsername(token: string): string | null {
   }
 }
 
-export function getCurrentUsername(): string | null {
-  const token = getAccessToken()
-  if (!token) return null
-  return decodeUsername(token)
-}
-
 export function decodeUserId(token: string): string | null {
   try {
     const payload = token.split('.')[1]
@@ -59,12 +68,6 @@ export function decodeUserId(token: string): string | null {
   } catch {
     return null
   }
-}
-
-export function getCurrentUserId(): string | null {
-  const token = getAccessToken()
-  if (!token) return null
-  return decodeUserId(token)
 }
 
 export function isAuthenticated(): boolean {

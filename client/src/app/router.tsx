@@ -7,13 +7,13 @@ import { GroupChatRoute } from '@/features/chat/GroupChatRoute'
 import { LegacyPrivateRedirect } from '@/features/chat/LegacyChatRedirect'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { loadLastPath } from '@/features/chat/persistence'
-import { isAuthenticated } from '@/features/auth/tokenStorage'
+import { isSessionAuthenticated } from '@/features/auth/authSession'
 
 export const router = createBrowserRouter([
   {
     path: '/',
     element: (
-      <Navigate to={isAuthenticated() ? '/chat' : '/login'} replace />
+      <Navigate to={isSessionAuthenticated() ? '/chat' : '/login'} replace />
     ),
   },
   { path: '/login', element: <LoginPage /> },

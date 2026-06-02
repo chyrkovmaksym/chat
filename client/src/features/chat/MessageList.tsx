@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MessageContentType, UiMessage } from '@/entities/protocol'
 import { MessageContent } from '@/features/chat/MessageContent'
-import { getCurrentUsername } from '@/features/auth/tokenStorage'
+import { getSessionUsername } from '@/features/auth/authSession'
 import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { useConfirm } from '@/shared/confirm/useConfirm'
@@ -62,7 +62,7 @@ export function MessageList({
   onDeleteMessage?: (messageId: string) => void
 }) {
   const bottomRef = useRef<HTMLDivElement>(null)
-  const me = getCurrentUsername()
+  const me = getSessionUsername()
   const confirm = useConfirm()
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')

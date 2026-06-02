@@ -1,9 +1,18 @@
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { api } from '@/shared/api/http'
+import { clearSession, setSessionFromTokens } from '@/features/auth/authSession'
 import { setTokens, clearTokens } from '@/features/auth/tokenStorage'
 import { getPostLoginPath } from '@/app/router'
 import { useChatStore } from '@/features/chat/chatStore'
+
+function persistAuth(tokens: {
+  accessToken: string
+  refreshToken: string
+}) {
+  setTokens(tokens)
+  setSessionFromTokens(tokens)
+}
 
 export function useLogin() {
   const navigate = useNavigate()
@@ -16,7 +25,7 @@ export function useLogin() {
       password: string
     }) => api.login(username, password),
     onSuccess: (data) => {
-      setTokens({
+      persistAuth({
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
       })
@@ -36,7 +45,7 @@ export function useRegister() {
       password: string
     }) => api.register(username, password),
     onSuccess: (data) => {
-      setTokens({
+      persistAuth({
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
       })
@@ -53,6 +62,7 @@ export function useLogout() {
     onSettled: () => {
       logoutReset()
       clearTokens()
+      clearSession()
       navigate('/login')
     },
   })

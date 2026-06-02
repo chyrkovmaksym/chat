@@ -33,6 +33,7 @@ app.MapFileEndpoints();
 app.MapConversationEndpoints();
 app.MapGroupEndpoints();
 app.MapUserEndpoints();
+app.MapAuditEndpoints();
 app.MapChatWebSocket();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 

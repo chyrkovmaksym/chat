@@ -112,6 +112,19 @@ export interface CreateGroupResponse {
   name: string
 }
 
+export interface AuditEventDto {
+  id: string
+  type: string
+  userId: string | null
+  username: string | null
+  payload: unknown
+  createdAt: string
+}
+
+export interface AuditEventsResponse {
+  events: AuditEventDto[]
+}
+
 export type ConversationKey = string
 
 const UUID_RE =

@@ -7,4 +7,8 @@ public interface IEventLogService
         Guid? userId,
         object payload,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<AuditEventRecord>> GetRecentAsync(
+        int limit,
+        CancellationToken cancellationToken = default);
 }

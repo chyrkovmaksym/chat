@@ -1,4 +1,5 @@
 import type {
+  AuditEventsResponse,
   AuthTokensResponse,
   CreateGroupResponse,
   FileUploadResponse,
@@ -244,5 +245,10 @@ export const api = {
     return request<void>(`/api/conversations/private/${userId}`, {
       method: 'DELETE',
     })
+  },
+
+  fetchAuditEvents(limit = 50) {
+    const take = Math.min(Math.max(limit, 1), 100)
+    return request<AuditEventsResponse>(`/api/audit/events?limit=${take}`)
   },
 }

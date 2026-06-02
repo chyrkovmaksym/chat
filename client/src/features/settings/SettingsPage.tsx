@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { AuditEventDto } from '@/entities/protocol'
+import { api, ApiError } from '@/shared/api/http'
 import { Link, useLocation } from 'react-router-dom'
 import {
   loadDesktopNotificationsEnabled,
@@ -35,6 +37,33 @@ export function SettingsPage() {
     loadDesktopNotificationsEnabled,
   )
   const browserNotif = useBrowserNotifications()
+  const [auditEvents, setAuditEvents] = useState<AuditEventDto[]>([])
+  const [auditLoading, setAuditLoading] = useState(true)
+  const [auditError, setAuditError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setAuditLoading(true)
+    setAuditError(null)
+    void api
+      .fetchAuditEvents(30)
+      .then((res) => {
+        if (!cancelled) setAuditEvents(res.events)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setAuditError(
+            err instanceof ApiError ? err.message : 'Failed to load audit log',
+          )
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAuditLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
@@ -58,7 +87,7 @@ export function SettingsPage() {
             For LAN testing use your machine IP (e.g.{' '}
             <code className="text-xs">http://192.168.1.10:5050</code>). Add the
             Vite origin to server <code className="text-xs">Cors:AllowedOrigins</code>{' '}
-            and restart <code className="text-xs">dotnet run</code>.
+            and restart the API (<code className="text-xs">dotnet run --project server/...</code>).
           </p>
         </CardHeader>
         <CardContent>
@@ -128,6 +157,49 @@ export function SettingsPage() {
               </p>
             )}
           </div>
+          <div className="mt-8 border-t border-[var(--color-border)] pt-6">
+            <h3 className="mb-2 text-sm font-medium">Recent server events</h3>
+            <p className="mb-3 text-xs text-[var(--color-muted-foreground)]">
+              Append-only audit log (delivery, connect, groups). Course demo: all
+              authenticated users see recent system events.
+            </p>
+            {auditLoading && (
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                Loading…
+              </p>
+            )}
+            {auditError && (
+              <p className="text-sm text-red-600">{auditError}</p>
+            )}
+            {!auditLoading && !auditError && auditEvents.length === 0 && (
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                No events yet.
+              </p>
+            )}
+            <ul className="max-h-64 space-y-2 overflow-y-auto text-xs">
+              {auditEvents.map((ev) => (
+                <li
+                  key={ev.id}
+                  className="rounded border border-[var(--color-border)] bg-[var(--color-muted)]/30 p-2"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-1">
+                    <span className="font-mono font-medium">{ev.type}</span>
+                    <time className="text-[var(--color-muted-foreground)]">
+                      {new Date(ev.createdAt).toLocaleString()}
+                    </time>
+                  </div>
+                  {ev.username && (
+                    <div className="mt-0.5 text-[var(--color-muted-foreground)]">
+                      user: {ev.username}
+                    </div>
+                  )}
+                  <pre className="mt-1 max-h-16 overflow-hidden text-ellipsis whitespace-pre-wrap break-all opacity-80">
+                    {formatAuditPayload(ev.payload)}
+                  </pre>
+                </li>
+              ))}
+            </ul>
+          </div>
           <div className="mt-6">
             <Link
               to={chatBackPath}
@@ -140,4 +212,15 @@ export function SettingsPage() {
       </Card>
     </div>
   )
+}
+
+function formatAuditPayload(payload: unknown): string {
+  if (payload === null || payload === undefined) return ''
+  if (typeof payload === 'string') return payload
+  try {
+    const s = JSON.stringify(payload)
+    return s.length > 200 ? `${s.slice(0, 200)}…` : s
+  } catch {
+    return String(payload)
+  }
 }

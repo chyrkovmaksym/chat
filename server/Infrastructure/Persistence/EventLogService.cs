@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using ParallelChatServer.Application.Persistence;
 using ParallelChatServer.Domain.Entities;
 
@@ -28,5 +29,26 @@ public sealed class EventLogService(ChatDbContext db) : IEventLogService
 
         db.AuditEvents.Add(entry);
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AuditEventRecord>> GetRecentAsync(
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var take = Math.Clamp(limit, 1, 100);
+        var rows = await db.AuditEvents
+            .AsNoTracking()
+            .OrderByDescending(e => e.CreatedAt)
+            .Take(take)
+            .Select(e => new AuditEventRecord(
+                e.Id,
+                e.Type,
+                e.UserId,
+                e.User != null ? e.User.Username : null,
+                e.PayloadJson,
+                e.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        return rows;
     }
 }

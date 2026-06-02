@@ -24,11 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ParallelChatServer.csproj" />
+    <ProjectReference Include="..\..\ParallelChatServer.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\appsettings.Testing.json" Link="appsettings.Testing.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\appsettings.Testing.json" Link="appsettings.Testing.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

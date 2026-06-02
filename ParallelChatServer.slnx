@@ -1,5 +1,5 @@
 <Solution>
-  <Project Path="ParallelChatServer.csproj" />
-  <Project Path="ParallelChatServer.IntegrationTests/ParallelChatServer.IntegrationTests.csproj" />
-  <Project Path="ParallelChatServer.UnitTests/ParallelChatServer.UnitTests.csproj" />
+  <Project Path="server/ParallelChatServer.csproj" />
+  <Project Path="server/tests/ParallelChatServer.UnitTests/ParallelChatServer.UnitTests.csproj" />
+  <Project Path="server/tests/ParallelChatServer.IntegrationTests/ParallelChatServer.IntegrationTests.csproj" />
 </Solution>

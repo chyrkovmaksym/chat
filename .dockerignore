@@ -1,0 +1,16 @@
+**/.git
+**/.gitignore
+**/.cursor
+**/bin
+**/obj
+**/node_modules
+**/TestResults
+**/.vs
+storage
+server/tests
+client/dist
+*.md
+PLAN.md
+docs
+scripts
+agent-transcripts

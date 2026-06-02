@@ -25,6 +25,7 @@ public interface IMessageDeliveryService
         string groupName,
         Guid actorUserId,
         string text,
+        string? excludeUsername = null,
         CancellationToken cancellationToken = default);
 
     Task FlushPendingAsync(

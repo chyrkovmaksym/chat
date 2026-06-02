@@ -47,6 +47,8 @@ const loadingKeys = new Set<ConversationKey>()
 const loadedAt = new Map<ConversationKey, number>()
 const pendingJoinKeys = new Set<ConversationKey>()
 const suppressedLoadKeys = new Set<ConversationKey>()
+const leavingGroupIds = new Set<string>()
+const pendingLeaveRequests = new Map<string, string>()
 let inboxSyncedForSession = false
 let presenceRefreshTimer: ReturnType<typeof setInterval> | null = null
 let syncDirectoryDebounce: ReturnType<typeof setTimeout> | null = null
@@ -153,6 +155,16 @@ function parseGroupsFromEvent(data: Record<string, unknown>): GroupInfo[] {
 function upsertGroup(groups: GroupInfo[], entry: GroupInfo): GroupInfo[] {
   const rest = groups.filter((g) => g.id !== entry.id)
   return [...rest, entry].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function isLeavingGroupId(groupId: string | undefined): boolean {
+  if (!groupId) return false
+  return leavingGroupIds.has(groupId.toLowerCase())
+}
+
+function cancelLeaveGroup(groupId: string, requestId?: string) {
+  leavingGroupIds.delete(groupId.toLowerCase())
+  if (requestId) pendingLeaveRequests.delete(requestId)
 }
 
 interface ChatState {
@@ -488,6 +500,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       syncDirectoryDebounce = null
     }
     pendingDirectoryUsernames.clear()
+    leavingGroupIds.clear()
+    pendingLeaveRequests.clear()
     clearChatPersistence()
     set({
       connectionStatus: 'disconnected',
@@ -541,6 +555,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     if (type === 'error') {
       const message = (payload.message as string) ?? 'Error'
+      if (requestId && pendingLeaveRequests.has(requestId)) {
+        const groupId = pendingLeaveRequests.get(requestId)!
+        cancelLeaveGroup(groupId, requestId)
+        toast.error(message)
+        return
+      }
       toast.error(message)
       if (requestId) {
         set((s) => {
@@ -559,6 +579,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     if (type === 'ack' && requestId) {
+      if (pendingLeaveRequests.has(requestId)) {
+        const groupId = pendingLeaveRequests.get(requestId)!
+        pendingLeaveRequests.delete(requestId)
+        finalizeLeaveGroup(groupId)
+        return
+      }
       set((s) => {
         const next = { ...s.messagesByKey }
         const ackMessageId = payload.messageId as string | undefined
@@ -701,19 +727,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       if (name === 'group.left') {
         const groupId = (data.groupId as string) ?? ''
-        const group = data.group as string
         const leftUsername = data.username as string
         const me = getCurrentUsername()
-        if (!me || leftUsername !== me) return
+        if (!me || leftUsername !== me || !groupId) return
 
-        const key = groupId ? groupKey(groupId) : groupKey(group)
-        suppressLoadKey(key)
-        get().removeConversationLocal(key)
-        set((s) => ({
-          groups: groupId
-            ? s.groups.filter((g) => g.id !== groupId)
-            : s.groups.filter((g) => g.name !== group),
-        }))
+        finalizeLeaveGroup(groupId)
         return
       }
       if (name === 'group.deleted') {
@@ -768,6 +786,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     if (type === 'message') {
       const p = payload as unknown as ChatMessagePayload
+      if (isLeavingGroupId(p.groupId)) return
       const key = conversationKeyFromPayload(
         p,
         get().registerUser,
@@ -1094,17 +1113,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   leaveGroup: (groupId) => {
-    const name = get().groupDirectory[groupId.toLowerCase()]?.name
-    const key = groupKey(groupId)
-    suppressLoadKey(key)
-    wsClient.send('leave_group', {
-      groupId,
-      ...(name ? { group: name } : {}),
-    })
-    get().removeConversationLocal(key)
-    set((s) => ({
-      groups: s.groups.filter((g) => g.id !== groupId),
-    }))
+    const gid = groupId.toLowerCase()
+    if (leavingGroupIds.has(gid)) return
+    leavingGroupIds.add(gid)
+    const requestId = crypto.randomUUID()
+    pendingLeaveRequests.set(requestId, groupId)
+    const name = get().groupDirectory[gid]?.name
+    wsClient.send(
+      'leave_group',
+      {
+        groupId,
+        ...(name ? { group: name } : {}),
+      },
+      requestId,
+    )
   },
 
   fetchGroupMembers: (groupId) =>
@@ -1123,3 +1145,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   clearPendingAttachments: () => set({ pendingAttachments: [] }),
 }))
+
+function finalizeLeaveGroup(groupId: string) {
+  const gid = groupId.toLowerCase()
+  leavingGroupIds.delete(gid)
+  for (const [reqId, pendingId] of pendingLeaveRequests) {
+    if (pendingId.toLowerCase() === gid) pendingLeaveRequests.delete(reqId)
+  }
+  const key = groupKey(groupId)
+  suppressLoadKey(key)
+  useChatStore.getState().removeConversationLocal(key)
+  useChatStore.setState((s) => ({
+    groups: s.groups.filter((g) => g.id.toLowerCase() !== gid),
+  }))
+}

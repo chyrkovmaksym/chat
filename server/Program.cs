@@ -34,6 +34,7 @@ app.MapConversationEndpoints();
 app.MapGroupEndpoints();
 app.MapUserEndpoints();
 app.MapChatWebSocket();
+app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
 app.Run(app.Configuration["Server:Url"] ?? "http://0.0.0.0:5050");
 

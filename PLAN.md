@@ -24,18 +24,18 @@
 
 | Вимога                                         | Статус                                      |
 | ---------------------------------------------- | ------------------------------------------- |
-| Клієнтський модуль (UI)                        | ❌                                          |
-| Авторизація (логін/пароль, JWT або сесії)      | ❌                                          |
-| БД / персистентність                           | ❌                                          |
-| Журнал подій + статус доставлення              | ❌                                          |
-| Перелік учасників (broadcast/API)              | ❌ частково (лише в пам’яті, без протоколу) |
-| Форматування повідомлень                       | ❌ (plain text)                             |
+| Клієнтський модуль (UI)                        | ✅ `client/` (React + Vite)                  |
+| Авторизація (логін/пароль, JWT або сесії)      | ✅ REST + WS JWT                             |
+| БД / персистентність                           | ✅ EF Core + PostgreSQL                      |
+| Журнал подій + статус доставлення              | ✅ запис у БД; ❌ viewer API (§13)           |
+| Перелік учасників (broadcast/API)              | ✅ `list_users` + presence                   |
+| Форматування повідомлень                       | ✅ Markdown                                  |
 | Файли / мультимедіа                            | ✅ images, audio, video, pdf                 |
-| `leave_group`                                  | ❌                                          |
-| Структурований JSON-протокол (клієнт ↔ сервер) | ❌ частково (вхід JSON, вихід часто text)   |
+| `leave_group`                                  | ✅                                           |
+| Структурований JSON-протокол (клієнт ↔ сервер) | ✅ v2 envelope                               |
 | Тести (unit + integration)                     | ✅ `ParallelChatServer.sln`, `make test`   |
-| Docker + Makefile (dev)                        | ❌                                          |
-| Документація моделі паралелізму + LAN-тест     | ❌                                          |
+| Docker + Makefile (dev)                        | ✅ `make dev`, `server/` + `client/` images   |
+| Документація моделі паралелізму + LAN-тест     | ✅ [`docs/DEFENSE.md`](docs/DEFENSE.md); LAN smoke — H |
 | WSS / шифрування транспорту                    | ❌ (опційно після MVP)                      |
 
 ### Цільова структура репозиторію (monorepo)
@@ -62,7 +62,7 @@ ParallelChatServer/          # корінь git-репо (можна перей�
 └── .github/workflows/       # CI: build + test (опційно)
 ```
 
-**Примітка:** перенесення `server/` — окремий крок; до нього можна розвивати код у поточній плоскій структурі, потім одним PR зробити move.
+**Примітка:** сервер і тести перенесено в `server/` та `server/tests/` (фаза G.2).
 
 ---
 
@@ -76,7 +76,7 @@ ParallelChatServer/          # корінь git-репо (можна перей�
 | **D** | Медіа та форматування    | Upload, markdown/rich, binary over WS         | A, C                  |
 | **E** | React-клієнт             | Повний UI, LAN-ready                          | A, B                  |
 | **F** | Тести                    | Unit + integration, coverage критичних шляхів | A–D                   |
-| **G** | DevOps                   | Docker, Makefile, compose                     | B, E                  |
+| **G** | DevOps                   | ✅ Docker, Makefile, compose, `server/`       | B, E                  |
 | **H** | Захист і polish          | README, DEFENSE, метрики, опційно WSS         | усе                   |
 
 Порядок **B → C** можна частково паралелити з **E** (mock API), але для інтеграційних тестів краще B перед E.
@@ -312,15 +312,15 @@ client/src/
 
 ### E.3 Функціонал UI
 
-- [ ] Login / Register
-- [ ] Список онлайн-користувачів (real-time)
-- [ ] Private chat (1:1)
-- [ ] Groups: create/join/leave, group chat
-- [ ] Індикатор доставки / прочитання (якщо є ack)
-- [ ] Offline badge + історія після reconnect
-- [ ] Markdown composer + preview
-- [ ] File picker + progress upload
-- [ ] Налаштування сервера: `VITE_API_URL`, `VITE_WS_URL` (для LAN — IP машини)
+- [x] Login / Register
+- [x] Список онлайн-користувачів (real-time)
+- [x] Private chat (1:1)
+- [x] Groups: create/join/leave, group chat
+- [x] Індикатор доставки / прочитання (якщо є ack)
+- [x] Offline badge + історія після reconnect
+- [x] Markdown composer + preview
+- [x] File picker + progress upload
+- [x] Налаштування сервера: `VITE_API_URL`, `VITE_WS_URL` (для LAN — IP машини)
 
 ### E.4 LAN
 
@@ -366,6 +366,8 @@ client/src/
 
 **Критерій готовності F:** ≥80% coverage на `Application`/`Services` критичних шляхів; integration green в CI.
 
+**Статус:** ✅ 24 тести (`make test`), Testcontainers PostgreSQL, [`docs/TESTING.md`](docs/TESTING.md).
+
 ---
 
 ## 8. Фаза G — Docker і Makefile
@@ -387,7 +389,7 @@ services:
 | `make down`    | `docker compose down`           |
 | `make test`    | unit + integration              |
 | `make logs`    | `docker compose logs -f server` |
-| `make migrate` | `dotnet ef database update`     |
+| `make migrate` | `dotnet ef database update` (`server/`) |
 
 ### G.3 Dockerfile server
 
@@ -400,6 +402,8 @@ services:
 - Build static → nginx **або** dev server у compose для HMR
 
 **Критерій готовності G:** на чистій машині з Docker: `make dev` → відкрити UI → чат працює.
+
+**Статус:** ✅ `docker-compose.yml` (db + server + client), [`server/Dockerfile`](server/Dockerfile), [`client/Dockerfile`](client/Dockerfile), [`Makefile`](Makefile), `GET /health`.
 
 ---
 
@@ -453,24 +457,24 @@ services:
 
 Кожен пункт — окремий PR або commit за запитом користувача.
 
-1. **A.1** `docs/PROTOCOL.md` + `ChatOptions` в appsettings
-2. **A.2** Server JSON envelope + `ServerMessageFactory`
-3. **A.3** `leave_group`, `list_users`, presence broadcast
-4. **A.4** `ILogger` замість Console
-5. **B.1** EF Core + User entity + migrations
-6. **B.2** `/api/auth/register`, `/api/auth/login`, JWT middleware
-7. **B.3** WS authenticate; оновити handlers
-8. **C.1** Messages + Groups tables + repositories
-9. **C.2** Delivery status + event log + reconnect flush з БД
-10. **D.1** File upload API + storage volume
-11. **D.2** Markdown content type в протоколі та UI
-12. **E.1** Scaffold React (Vite) + auth screens
-13. **E.2** WebSocket hook + chat UI + presence sidebar
-14. **E.3** Groups UI + file upload UI
-15. **F.1** Unit tests handlers + ChatService
-16. **F.2** Integration tests WS + auth + DB
-17. **G.1** docker-compose + Dockerfiles + Makefile
-18. **G.2** Move server to `server/` (optional refactor)
+1. ~~**A.1**~~ `docs/PROTOCOL.md` + `ChatOptions` в appsettings
+2. ~~**A.2**~~ Server JSON envelope + `ServerMessageFactory`
+3. ~~**A.3**~~ `leave_group`, `list_users`, presence broadcast
+4. ~~**A.4**~~ `ILogger` замість Console
+5. ~~**B.1**~~ EF Core + User entity + migrations
+6. ~~**B.2**~~ `/api/auth/register`, `/api/auth/login`, JWT middleware
+7. ~~**B.3**~~ WS authenticate; оновити handlers
+8. ~~**C.1**~~ Messages + Groups tables + repositories
+9. ~~**C.2**~~ Delivery status + event log + reconnect flush з БД
+10. ~~**D.1**~~ File upload API + storage volume
+11. ~~**D.2**~~ Markdown content type в протоколі та UI
+12. ~~**E.1**~~ Scaffold React (Vite) + auth screens
+13. ~~**E.2**~~ WebSocket hook + chat UI + presence sidebar
+14. ~~**E.3**~~ Groups UI + file upload UI
+15. ~~**F.1**~~ Unit tests handlers + ChatService
+16. ~~**F.2**~~ Integration tests WS + auth + DB
+17. ~~**G.1**~~ docker-compose + Dockerfiles + Makefile
+18. ~~**G.2**~~ Move server to `server/`
 19. **H.1** README + DEFENSE + ARCHITECTURE
 20. **H.2** (Optional) WSS via Traefik
 
@@ -490,14 +494,14 @@ services:
 
 ## 13. Критерії «готово до захисту»
 
-- [ ] `make dev` піднімає server + db + client
-- [ ] 3+ клієнти в LAN: private, group, file, markdown
-- [ ] Auth: не можна читати чужі private без login
-- [ ] Restart server: групи/історія з БД; offline доставка
+- [x] `make dev` піднімає server + db + client
+- [ ] 3+ клієнти в LAN: private, group, file, markdown (ручна перевірка)
+- [x] Auth: не можна читати чужі private без login (JWT + integration tests)
+- [x] Restart server: групи/історія з БД; offline доставка (integration tests)
 - [x] `dotnet test` + документована модель паралелізму ([`docs/TESTING.md`](docs/TESTING.md), [`docs/DEFENSE.md`](docs/DEFENSE.md))
 - [ ] Журнал подій переглядається (API або admin endpoint)
 - [ ] Код без зайвих коментарів, SOLID на server і client
-- [ ] PLAN.md оновлено: виконані пункти відмічені
+- [x] PLAN.md оновлено: виконані пункти відмічені
 
 ---
 
@@ -513,4 +517,4 @@ services:
 
 ---
 
-_Останнє оновлення плану: при створенні файлу. По завершенні кожної фази оновлюйте чеклісти в §13 і статуси в §0._
+_Останнє оновлення плану: фази A–G (Docker, `server/`, тести). Далі — фаза H (LAN smoke, audit viewer API, polish)._

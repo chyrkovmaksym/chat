@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- [.NET SDK](https://dotnet.microsoft.com/download) matching `net10.0` (see `ParallelChatServer.csproj`)
+- [.NET SDK](https://dotnet.microsoft.com/download) matching `net10.0` (see `server/ParallelChatServer.csproj`)
 - **Docker** running locally for integration tests (Testcontainers starts PostgreSQL 16)
 
 ## Quick start

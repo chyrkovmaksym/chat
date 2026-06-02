@@ -96,7 +96,7 @@ export function GroupChatActions({
           className="shrink-0 text-xs"
           onClick={() => {
             closeConversation()
-            leaveGroup(groupId)
+            void leaveGroup(groupId)
           }}
         >
           Leave group

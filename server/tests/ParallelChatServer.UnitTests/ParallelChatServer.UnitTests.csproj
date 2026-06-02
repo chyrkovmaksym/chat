@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ParallelChatServer.csproj" />
+    <ProjectReference Include="..\..\ParallelChatServer.csproj" />
   </ItemGroup>
 
 </Project>

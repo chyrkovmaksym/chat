@@ -9,6 +9,46 @@ services:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chat -d parallelchat"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "5050:5050"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: Host=db;Port=5432;Database=parallelchat;Username=chat;Password=chat
+      Jwt__SigningKey: docker-dev-only-change-me-use-at-least-32-characters!!
+      FileStorage__StoragePath: storage
+    volumes:
+      - server_storage:/app/storage
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    depends_on:
+      - server
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:5050
+      VITE_WS_URL: ws://localhost:5050/ws
+    volumes:
+      - ./client:/app
+      - client_node_modules:/app/node_modules
 
 volumes:
   pgdata:
+  server_storage:
+  client_node_modules:

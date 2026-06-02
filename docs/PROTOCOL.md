@@ -71,7 +71,7 @@ Password minimum length: `Auth:MinPasswordLength` (default 8). Usernames: same r
 | `join_group`      | yes                      | **Deprecated** — returns error (invite-only groups)                   |
 | `create_group`    | yes                      | `group` (name); creator becomes owner and member                      |
 | `add_group_member`| yes                      | `group`, `username` (owner only)                                      |
-| `leave_group`     | yes                      | `groupId` (UUID, preferred) or `group` (name); non-owners only (owners delete the group) |
+| `leave_group`     | yes                      | `groupId` (UUID, preferred) or `group` (name); non-owners only (owners delete the group). Repeat call when already not a member is a no-op (ack, no second system message). |
 | `group_message`   | yes                      | `groupId` (UUID, preferred) or `group` (name), `message`, optional `contentType`, optional `attachmentIds`  |
 | `list_users`      | yes                      | `{}`                                                                  |
 | `list_groups`     | yes                      | `{}`                                                                  |
@@ -194,7 +194,7 @@ Upload response:
 
 Allowed MIME types and max size: `FileStorage` section in appsettings (default 50 MB; images, audio/mpeg, audio/wav, video/mp4, video/webm, video/quicktime, pdf). `GET` supports range requests for video seeking.
 
-Files are stored under `storage/` (gitignored). Run `dotnet run` from project root so the folder is writable.
+Files are stored under `storage/` (gitignored, relative to the server content root). Run `dotnet run --project server/ParallelChatServer.csproj` so the folder is writable.
 
 **Download access:** `GET /api/files/{fileId}` returns **403** when denied, **404** when the file id is unknown. Allowed when the authenticated user is the uploader **or** the file is linked via `MessageAttachment` to a `ChatMessage` they may read: private (`SenderId` or `TargetUserId`), or group (member of that message’s group). This lets recipients preview attachments in shared chats without being the upload owner.
 
@@ -324,7 +324,7 @@ curl -s -X POST http://localhost:5050/api/files \
 
 ## Manual smoke checklist
 
-Prerequisites: `docker compose up -d db` (PostgreSQL on host port **5433** to avoid conflict with a local Postgres on 5432), `dotnet run` (Development profile for JWT key).
+Prerequisites: `make dev-db` or `docker compose up -d db` (PostgreSQL on host port **5433**), then `dotnet run --project server/ParallelChatServer.csproj` (Development profile for JWT key). Or use `make dev` for the full stack.
 
 1. `POST /api/auth/register` — alice / password123 → tokens
 2. `POST /api/auth/login` — same credentials → tokens
@@ -337,7 +337,7 @@ Prerequisites: `docker compose up -d db` (PostgreSQL on host port **5433** to av
 9. Disconnect → other clients receive `user.offline`
 10. Alice sends private to offline Bob → `ChatMessages` row with `Pending`
 11. Bob connects → receives message → `message_ack` → status `Delivered`
-12. `join_group` → restart `dotnet run` → Bob `list_groups` still lists the group
+12. `join_group` → restart API → Bob `list_groups` still lists the group
 13. Alice disconnects → she remains a group member in DB (`GroupMembers`)
 14. `POST /api/files` with JWT → `fileId`; `group_message` with `attachmentIds` → peers receive `attachments` in message payload
 15. `GET /api/files/{fileId}` returns bytes for uploader and for chat participants on messages with that attachment

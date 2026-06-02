@@ -104,7 +104,7 @@ export function GroupsSidebar({
                         className="shrink-0 text-xs"
                         onClick={() => {
                           if (conversationKey === key) closeConversation()
-                          leaveGroup(group.id)
+                          void leaveGroup(group.id)
                         }}
                       >
                         Leave

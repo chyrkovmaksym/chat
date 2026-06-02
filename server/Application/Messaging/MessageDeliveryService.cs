@@ -199,6 +199,7 @@ public sealed class MessageDeliveryService(
         string groupName,
         Guid actorUserId,
         string text,
+        string? excludeUsername = null,
         CancellationToken cancellationToken = default)
     {
         var sentAt = DateTimeOffset.UtcNow;
@@ -226,6 +227,12 @@ public sealed class MessageDeliveryService(
         var tasks = new List<Task>();
         foreach (var member in members)
         {
+            if (!string.IsNullOrEmpty(excludeUsername) &&
+                string.Equals(member, excludeUsername, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             if (!registry.TryGetConnection(member, out var connection))
                 continue;
 

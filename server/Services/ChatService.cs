@@ -144,7 +144,7 @@ public sealed class ChatService(
             group.Name,
             target.Id,
             $"{target.Username} joined the group",
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         logger.LogInformation(
             "{Owner} added {Target} to group {GroupName}",
@@ -250,14 +250,19 @@ public sealed class ChatService(
         if (await groupRepository.IsOwnerAsync(group.Id, userId, cancellationToken))
             throw new InvalidOperationException("Group owner cannot leave; delete the group instead.");
 
+        if (!await groupRepository.IsMemberAsync(group.Id, userId, cancellationToken))
+            return;
+
+        if (!await groupRepository.RemoveMemberAsync(group.Id, userId, cancellationToken))
+            return;
+
         await delivery.PostGroupSystemMessageAsync(
             group.Id,
             group.Name,
             userId,
             $"{username} left the group",
+            excludeUsername: username,
             cancellationToken);
-
-        await groupRepository.RemoveMemberAsync(group.Id, userId, cancellationToken);
 
         logger.LogInformation("{Username} left group {GroupName}", username, group.Name);
 

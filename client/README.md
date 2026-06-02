@@ -5,7 +5,7 @@ Vite + React 19 + TypeScript UI for ParallelChatServer.
 ## Quick start (local)
 
 1. Start PostgreSQL: `docker compose up -d db` (from repo root)
-2. Start API: `dotnet run` (listens on `http://0.0.0.0:5050`)
+2. Start API: `dotnet run --project server/ParallelChatServer.csproj` (listens on `http://0.0.0.0:5050`)
 3. Copy env: `cp .env.example .env`
 4. Install & run:
 
@@ -30,7 +30,7 @@ Runtime overrides: **Settings** page stores `chat.apiUrl` / `chat.wsUrl` in `loc
 
 1. Find host IP: `ipconfig getifaddr en0` (macOS) or `hostname -I`
 2. Server already binds `0.0.0.0:5050`
-3. Development profile has `Cors:AllowLocalNetwork: true` — any client on `http://<private-IP>:5173` (192.168/10/172.16) is allowed; restart `dotnet run` if you changed CORS
+3. Development profile has `Cors:AllowLocalNetwork: true` — any client on `http://<private-IP>:5173` (192.168/10/172.16) is allowed; restart the API if you changed CORS
 4. On each machine/tab, open Settings and set:
    - API: `http://<LAN-IP>:5050`
    - WS: `ws://<LAN-IP>:5050/ws`

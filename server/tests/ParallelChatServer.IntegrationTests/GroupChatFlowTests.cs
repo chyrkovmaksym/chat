@@ -138,6 +138,12 @@ public sealed class GroupChatFlowTests(IntegrationTestFixture fixture)
 
         await stayLeftTask;
 
+        await leaverWs.SendActionAndWaitForAsync(
+            ChatActions.LeaveGroup,
+            new { groupId, group = groupName },
+            e => e.Type == "ack" && e.RequestId == "leave-2",
+            "leave-2");
+
         var stayHttp = AuthTestHelper.CreateAuthenticatedClient(fixture.Factory, stayToken);
         var history = await stayHttp.GetFromJsonAsync<JsonElement>(
             $"/api/conversations/groups/{groupId}/messages");
@@ -147,6 +153,10 @@ public sealed class GroupChatFlowTests(IntegrationTestFixture fixture)
         Assert.Contains(
             messages,
             m => m.GetProperty("text").GetString() == "before leave");
+
+        var leftMessages = messages
+            .Count(m => m.GetProperty("text").GetString() == $"{leaverName} left the group");
+        Assert.Equal(1, leftMessages);
     }
 
     private static async Task DrainPresenceEventsAsync(WebSocketTestClient ws)

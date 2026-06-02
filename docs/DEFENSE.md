@@ -60,3 +60,18 @@ Registry lookup використовує **канонічне** `User.Username` 
 4. Логи сервера: `User connected`, `Flushed N pending messages`, group broadcast.
 
 Див. також [`PROTOCOL.md`](PROTOCOL.md) та [`client/README.md`](../client/README.md).
+
+## Автоматизована верифікація (фаза F)
+
+Запуск: `make test` або `dotnet test ParallelChatServer.sln` (Docker потрібен для integration). Деталі — [`TESTING.md`](TESTING.md).
+
+| Вимога методички | Тест |
+| ---------------- | ---- |
+| Потокобезпечний registry / reconnect race | `ConnectionRegistryTests.TryRemove_restores_when_removed_socket_is_stale` |
+| Серіалізація private delivery | `PrivateDeliveryLockTests` |
+| Протокол / auth на WS | `MessageDispatcherTests`, `ChatWebSocketTests` |
+| Private + ack + offline flush | `PrivateMessageFlowTests` |
+| Reconnect без втрати активної сесії | `PrivateMessageFlowTests.Reconnect_replaces_stale_socket_without_removing_active_session` |
+| Групи + leave без втрати історії | `GroupChatFlowTests` |
+| Offline overflow | `OfflineQueueOverflowTests` |
+| Багато одночасних клієнтів | `ConcurrentClientsTests` (15 WS, sequential connect) |

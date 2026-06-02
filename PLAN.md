@@ -33,7 +33,7 @@
 | Файли / мультимедіа                            | ❌                                          |
 | `leave_group`                                  | ❌                                          |
 | Структурований JSON-протокол (клієнт ↔ сервер) | ❌ частково (вхід JSON, вихід часто text)   |
-| Тести (unit + integration)                     | ❌                                          |
+| Тести (unit + integration)                     | ✅ `ParallelChatServer.sln`, `make test`   |
 | Docker + Makefile (dev)                        | ❌                                          |
 | Документація моделі паралелізму + LAN-тест     | ❌                                          |
 | WSS / шифрування транспорту                    | ❌ (опційно після MVP)                      |
@@ -494,7 +494,7 @@ services:
 - [ ] 3+ клієнти в LAN: private, group, file, markdown
 - [ ] Auth: не можна читати чужі private без login
 - [ ] Restart server: групи/історія з БД; offline доставка
-- [ ] `dotnet test` + документована модель паралелізму
+- [x] `dotnet test` + документована модель паралелізму ([`docs/TESTING.md`](docs/TESTING.md), [`docs/DEFENSE.md`](docs/DEFENSE.md))
 - [ ] Журнал подій переглядається (API або admin endpoint)
 - [ ] Код без зайвих коментарів, SOLID на server і client
 - [ ] PLAN.md оновлено: виконані пункти відмічені

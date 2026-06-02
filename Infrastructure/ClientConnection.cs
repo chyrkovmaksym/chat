@@ -4,7 +4,7 @@ using ParallelChatServer.Protocol;
 
 namespace ParallelChatServer.Infrastructure;
 
-public sealed class ClientConnection : IAsyncDisposable
+public class ClientConnection : IAsyncDisposable
 {
     private readonly SemaphoreSlim _sendLock = new(1, 1);
 
@@ -46,7 +46,7 @@ public sealed class ClientConnection : IAsyncDisposable
         string? requestId = null) =>
         SendTextAsync(ServerMessageFactory.CreateError(requestId, message), cancellationToken);
 
-    public async Task<bool> SendTextAsync(string message, CancellationToken cancellationToken = default)
+    public virtual async Task<bool> SendTextAsync(string message, CancellationToken cancellationToken = default)
     {
         if (Socket.State != WebSocketState.Open)
             return false;

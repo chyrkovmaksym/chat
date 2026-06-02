@@ -10,8 +10,9 @@ builder.Services.AddChatServer(builder.Configuration);
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
+if (!app.Environment.IsEnvironment("Testing"))
 {
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
     var pending = await db.Database.GetPendingMigrationsAsync();
@@ -35,3 +36,5 @@ app.MapUserEndpoints();
 app.MapChatWebSocket();
 
 app.Run(app.Configuration["Server:Url"] ?? "http://0.0.0.0:5050");
+
+public partial class Program;
